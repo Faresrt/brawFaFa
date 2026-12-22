@@ -96,7 +96,7 @@ const DANGER = 'rgba(255,40,70,';
 G.geantDessin = (ctx, w) => {
   const g = w.G; if (!g || w.cine) return; c = ctx; c.save(); const t = g.t, d = G.GEANT[g.id], p = .3 + abs(sin(t * .25)) * .35;
   if (d.sweep) {
-    if (t < 100) { c.fillStyle = DANGER + p * cl(t / 20) * .7 + ')'; c.fillRect(-1700, g.y - d.r, 3400, d.r * 2); c.fillStyle = '#fff'; for (let i = 0; i < 9; i++) { const x = ((i * 380 + t * 14) % 3400 - 1700) * g.dir; c.beginPath(); c.moveTo(x, g.y - 22); c.lineTo(x + 30 * g.dir, g.y); c.lineTo(x, g.y + 22); c.lineTo(x + 12 * g.dir, g.y); c.fill(); } }
+    if (t < 100) { c.fillStyle = DANGER + p * cl(t / 20) * .7 + ')'; c.fillRect(-2000, g.y - d.r, 4000, d.r * 2); c.fillStyle = '#fff'; for (let i = 0; i < 9; i++) { const x = ((i * 380 + t * 14) % 3400 - 1700) * g.dir; c.beginPath(); c.moveTo(x, g.y - 22); c.lineTo(x + 30 * g.dir, g.y); c.lineTo(x, g.y + 22); c.lineTo(x + 12 * g.dir, g.y); c.fill(); } }
     if (t > 80) G[g.id === 'kites' ? 'dragonMonde' : 'trainMonde'](c, g.x, g.y, g.dir, t);
   } else for (const s of g.S) {
     const k = t - s.t0 - d.warn, r = d.r;
@@ -116,7 +116,7 @@ const POSE = { lance: 'slam', marteau: 'slam', hache: 'slam', faux: 'slash', gan
 let big = null;
 G.cutin = (ctx, w, W, H, d) => {
   if (!w.cine || !w.U) { big = null; return; }
-  c = ctx; const f = w.U.own, ch = f.ch, k = 62 - w.cine, inn = out(cl(k / 9)), go = cl((k - 52) / 10), s = Math.min(W, H * 1.5), h = Math.min(H * .5, W * .62) * inn * (1 - go), y = H * .47;
+  c = ctx; const f = w.U.own, ch = f.ch, k = 62 * (1 - w.cine / w.U.c0), inn = out(cl(k / 9)), go = cl((k - 52) / 10), s = Math.min(W, H * 1.5), h = Math.min(H * .5, W * .62) * inn * (1 - go), y = H * .47;
   if (!big || big.ch !== ch) big = { ch, k: f.k, i: 0, x: 0, y: 0, vx: 0, vy: 0, face: 1, gr: 1, st: 'attack', t: 0, inv: 0, charge: 0, stun: 0, a: { an: POSE[f.k.type], su: 26, ac: 60, re: 9, hb: [] } };
   c.save(); c.fillStyle = `rgba(12,8,24,${.62 * inn * (1 - go)})`; c.fillRect(0, 0, W, H); c.translate(W / 2, y); c.rotate(-.07);
   c.fillStyle = INK; c.fillRect(-W, -h / 2 - 9 * d, W * 2, h + 18 * d); c.beginPath(); c.rect(-W, -h / 2, W * 2, h); c.clip(); c.fillStyle = ch.col; c.fillRect(-W, -h / 2, W * 2, h);

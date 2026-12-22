@@ -1,20 +1,20 @@
 // Écrans, boucle de jeu, caméra et effets.
 {
-const $ = i => document.getElementById(i), app = $('app'), view = $('view'), cv = $('cv'), ctx = cv.getContext('2d', { alpha: false });
+const $ = i => document.getElementById(i), app = $('app'), view = $('view'), cv = $('cv'), ctx = cv.getContext('2d'), fd = $('fond'), fctx = fd.getContext('2d', { alpha: false });
 const R = Math.random, { clamp, lerp, chars, stages } = G, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SLOT = ['#ff3d6e', '#2aa8ff', '#ffb800', '#31c46c'], LV = ['Facile', 'Normal', 'Difficile'];
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('fracas.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('fracas.' + k, JSON.stringify(v)); } catch {} } };
 const cfg = { mode: 'duel', ch: [0, -1], ar: [0, 0], stage: 0, lv: 1, snd: { s: 1, m: 1 }, ...store.get('cfg', {}) };
 const save = () => store.set('cfg', { ch: cfg.ch, ar: cfg.ar, stage: cfg.stage, lv: cfg.lv, snd: cfg.snd });
 G.now = 0; G.sound(cfg.snd);
-const VERSION = 1; let net = null; // partie en ligne en cours
+const VERSION = 2; let net = null; // partie en ligne en cours
 let w = null, screen = 'title', paused = 0, intro = 0, acc = 0, last = 0, cam = { x: 0, y: -120, z: .6 }, shake = 0, flash = 0, fx = [], serie = null, slow = 0, ended = 0, tipT = 0;
 
 // --- Taille du canevas
-let annonce = null, vw = 1, vh = 1, dpr = 1, cap = 2, lent = 0;
-const fit = (c, el = c) => { const r = el.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, cap), W = Math.max(1, Math.round(r.width * d)), H = Math.max(1, Math.round(r.height * d)); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } return d; };
+let annonce = null, vw = 1, vh = 1, dpr = 1, cap = 2, lent = 0, fdpr = 1, image = 0;
+const fit = (c, el = c, max = cap) => { const r = el.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, max), W = Math.max(1, Math.round(r.width * d)), H = Math.max(1, Math.round(r.height * d)); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } return d; };
 let ins = { t: 0, r: 0, b: 0, l: 0 };
-const size = () => { const s = getComputedStyle($('probe')); ins = { t: parseFloat(s.paddingTop) || 0, r: parseFloat(s.paddingRight) || 0, b: parseFloat(s.paddingBottom) || 0, l: parseFloat(s.paddingLeft) || 0 }; dpr = fit(cv, view); vw = cv.width; vh = cv.height; };
+const size = () => { const s = getComputedStyle($('probe')); ins = { t: parseFloat(s.paddingTop) || 0, r: parseFloat(s.paddingRight) || 0, b: parseFloat(s.paddingBottom) || 0, l: parseFloat(s.paddingLeft) || 0 }; dpr = fit(cv, view); vw = cv.width; vh = cv.height; fdpr = fit(fd, view, Math.min(cap, 1.25)); image = 0; };
 const ro = new ResizeObserver(size); ro.observe(view); size();
 
 // --- Portraits et combattants de démonstration
@@ -99,12 +99,12 @@ function begin(en) {
   }
   w = G.world(st, J, en ? { rs: en.rs } : cfg.mode === 'train' ? { train: 1 } : {}); G.scenery(st);
   w.F.forEach((f, i) => { f.dup = w.F.slice(0, i).some(o => o.ch === f.ch); });
-  annonce = null; fx = []; intro = cfg.mode === 'train' ? 1 : 150; paused = ended = slow = 0; shake = flash = 0; cam = { x: 0, y: -150, z: vw / 1700 }; G.resetPad(); show('fight'); size();
+  annonce = null; fx = []; intro = cfg.mode === 'train' ? 1 : 150; paused = ended = slow = 0; shake = flash = 0; cam = { x: 0, y: -150, z: vw / 1700 }; G.resetPad(); show('fight'); if (w.F.length > 2 && app.classList.contains('touch')) cap = Math.min(cap, 1.5); size();
   $('hud').className = J.length > 2 ? 'four' : ''; $('coach').textContent = '';
   $('hud').innerHTML = w.F.map((f, i) => `<div class="pl" style="--c:${SLOT[i]}"><strong></strong><span></span><u></u></div>`).join('');
   const gb = document.createElement('div'); gb.className = 'geant'; gb.innerHTML = '<span></span><u></u>'; const el = [...$('hud').children]; el[(el.length >> 1) - 1].after(gb); hud.g = gb; hud.s = '';
   w.F.forEach((f, i) => { f.el = el[i]; f.el.prepend(faceTag(chars.indexOf(f.ch))); f.seen = ''; });
-  if (w.train) { tipT = 0; $('tip').textContent = ''; } else { $('tip').textContent = app.classList.contains('touch') ? 'Casse le sol avec tes Spé pour réveiller le géant de l’arène' : cfg.mode === 'deux' ? 'J1 : ZQSD (WASD) + F, G, H, R, T · J2 : flèches + K, L, M, O, P' : 'Flèches ou ZQSD · Attaque J · Spé K · Esquive L · Ultime I · Arme U. Casse le sol pour réveiller le géant !'; tipT = 480; }
+  if (w.train) { tipT = 0; $('tip').textContent = ''; } else { $('tip').textContent = app.classList.contains('touch') ? 'Casse le sol avec tes Spé pour réveiller le géant de l’arène' : cfg.mode === 'deux' ? 'J1 : ZQSD (WASD) + F, G, H, R, T · J2 : flèches + K, L, M, O, P' : 'Flèches ou ZQSD · Attaque J · Spé K · Esquive L · Ultime I · Arme U. Casse le sol pour réveiller le géant !'; tipT = 330; }
 }
 const offY = () => (vh > vw ? ins.t * .5 : 0) * dpr;
 // Écriture d'un combo sous forme de touches
@@ -131,7 +131,7 @@ function hud() {
 const big = t => { const b = $('big'); if (b.textContent === t) return; b.textContent = t; b.classList.remove('pop'); void b.offsetWidth; if (t) b.classList.add('pop'); };
 
 // --- Effets
-const add = o => { if (fx.length < 260) fx.push({ t: 0, life: 20, vx: 0, vy: 0, g: 0, ...o }); };
+const add = o => { if (fx.length < (w?.F.length > 2 ? 110 : 200)) fx.push({ t: 0, life: 20, vx: 0, vy: 0, g: 0, ...o }); };
 const puffs = (x, y, n, c, s = 1) => { for (let i = 0; i < n; i++) add({ k: 'puff', x: x + (R() - .5) * 30 * s, y: y + (R() - .5) * 10, vx: (R() - .5) * 6 * s, vy: -R() * 2, r: (7 + R() * 9) * s, c, life: 16 + R() * 12 }); };
 const boom = (x, y, r) => { add({ k: 'ball', x, y, r, life: 20 }); add({ k: 'ring', x, y, r: r * 1.5, c: '#fff', life: 16 }); puffs(x, y, 10, '#5b4a5e', 1.8); shake = Math.max(shake, 12); G.sfx('boom'); };
 function events() {
@@ -158,7 +158,7 @@ function events() {
     else if (e.k === 'land') { e.f.land = 8; G.sfx('land'); puffs(e.f.x, e.f.y, e.hard ? 9 : 4, '#fff', e.hard ? 1.4 : .9); }
     else if (e.k === 'dodge') { G.sfx('dodge'); if (e.f.gr) puffs(e.f.x, e.f.y, 5, '#fff'); }
     else if (e.k === 'quake') { shake = 10; G.sfx('boom'); puffs(e.x, e.y, 14, '#fff', 2); add({ k: 'ring', x: e.x, y: e.y, r: 130, sq: .28, c: '#fff', life: 16 }); }
-    else if (e.k === 'boom') boom(e.x, e.y, e.r); else if (e.k === 'geyser') { G.sfx('boom'); shake = 7; }
+    else if (e.k === 'mur') puffs(e.x, e.y, 5, '#fff'); else if (e.k === 'boom') boom(e.x, e.y, e.r); else if (e.k === 'geyser') { G.sfx('boom'); shake = 7; }
     else if (e.k === 'poof') puffs(e.x, e.y, 10, '#5b1f4b', 1.5);
     else if (e.k === 'ko') {
       const cx = clamp(e.x, -800, 800), cy = clamp(e.y, -640, 460), an = Math.atan2(-120 - cy, -cx); add({ k: 'beam', x: e.x, y: e.y, a: an, c: SLOT[e.f.i], life: 34 }); for (let i = 0; i < 34; i++) { const a = an + (R() - .5) * 1.1, v = 10 + R() * 34; add({ k: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c: i % 2 ? '#fff' : SLOT[e.f.i], r: 7, life: 26 + R() * 20 }); }
@@ -187,34 +187,38 @@ const tickFx = () => { fx = fx.filter(p => { p.x += p.vx; p.y += p.vy; p.vx *= .
 
 // --- Caméra : garde tout le monde dans le cadre, et toujours le joueur sur petit écran
 function camera(snap) {
-  const A = w.F.filter(f => f.st !== 'ko'), tall = vh > vw * .8, B = G.BLAST;
+  const A = w.F.filter(f => f.st !== 'ko'), tall = vh > vw * .8, B = w.B;
   if (A.length) {
     const X = A.map(f => clamp(f.x + f.vx * 4, -B.x, B.x)), Y = A.map(f => clamp(f.y - 42, B.up, B.dn - 60));
     let x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
     let z = Math.min(vw / (x1 - x0 + 330), vh / (y1 - y0 + 300)); z = clamp(z, Math.max(vw / (tall ? 1120 : 2100), vh / 1700), Math.min(vw / (tall ? 520 : 860), vh / 430));
     let x = (x0 + x1) / 2, y = (y0 + y1) / 2 - 20 / z;
+    if (app.classList.contains('touch') && !tall) y = Math.max(y, y1 - vh * .27 / z); // personne derrière les boutons du bas
     if (w.G && !w.U) { z = Math.min(z, vh / 700); y = Math.min(y, -150); }
     if (w.U) { x = lerp(x, w.U.x, w.cine ? .8 : .45); z = w.cine ? z * 1.12 : clamp(Math.min(z, vh / 760), Math.max(vw / (tall ? 1120 : 2100), vh / 1700), z); if (!w.cine) y = Math.min(y, w.U.y - 210); }
     const h = w.F.find(f => f.hum && f.st !== 'ko'); if (h && w.F.filter(f => f.hum).length < 2) { const mx = vw / z / 2 - 130, my = vh / z / 2 - 120; x = clamp(x, h.x - mx, h.x + mx); y = clamp(y, h.y - my, h.y + my * .8); }
     const k = snap ? 1 : .085; cam.x = lerp(cam.x, x, k); cam.y = lerp(cam.y, y, k); cam.z = lerp(cam.z, z, snap ? 1 : .07);
   }
 }
+// Le paysage a son propre canevas, moins défini et repeint une image sur deux : c'est lui qui coûte le plus cher.
+const arriere = (st, k) => { if (image++ % 2) return; const q = fdpr / dpr; G.backdrop(fctx, st, { x: k.x, y: k.y, z: k.z * q }, fd.width, fd.height, G.now); };
 function render() {
   const c = ctx; c.setTransform(1, 0, 0, 1, 0, 0);
-  if (screen === 'title') return title(c);
+  c.clearRect(0, 0, vw, vh); if (screen === 'title') return title(c);
   if (!w) return;
   const sx = calm ? 0 : (R() - .5) * shake * dpr * .9, sy = calm ? 0 : (R() - .5) * shake * dpr * .9;
   const oy = offY();
-  G.backdrop(c, w.stage, cam, vw, vh, G.now); G.ultTint(c, w, vw, vh);
+  arriere(w.stage, cam); G.ultTint(c, w, vw, vh);
   c.setTransform(cam.z, 0, 0, cam.z, vw / 2 - cam.x * cam.z + sx, vh / 2 - cam.y * cam.z + sy + oy);
   G.ambient(c, w.stage, G.now); G.platforms(c, w); G.ultBack(c, w);
   c.fillStyle = 'rgba(28,20,48,.28)';
-  for (const f of w.F) if (f.st !== 'ko') { const p = G.floorAt(w, f.x, f.y); if (p) { const s = clamp(1 - (p.y - f.y) / 420, .2, 1); c.beginPath(); c.ellipse(f.x, p.y + 4, 30 * s * f.ch.taille, 6 * s, 0, 0, 7); c.fill(); } }
+  for (const f of w.F) if (f.st !== 'ko') { const p = G.floorAt(w, f.x, f.y); if (p) { const y = G.solY(p, f.x), s = clamp(1 - (y - f.y) / 420, .2, 1); c.beginPath(); c.ellipse(f.x, y + 4, 30 * s * f.ch.taille, 6 * s, 0, 0, 7); c.fill(); } }
   for (const p of w.P) G.shot(c, p);
   for (const f of w.F) f.loin = w.P.some(p => p.own === f && p.kind === 'disque');
   const O = [...w.F].sort((a, b) => (a.st === 'attack') - (b.st === 'attack'));
   for (const f of O) if (f.st !== 'ko') {
-    G.fighter(c, f); G.swoosh(c, f);
+    // Tremblement de celui qui encaisse, le temps de l'arrêt sur impact
+    const tr = f.gel > 1 && f.st === 'stun' ? Math.sin(G.now * 2.6) * Math.min(6, f.gel) * .7 : 0; if (tr) c.translate(tr, 0); G.fighter(c, f); if (tr) c.translate(-tr, 0); G.swoosh(c, f);
     const y = f.y - 104 * f.ch.taille + Math.sin(G.now * .08) * 2, s = Math.max(1, .55 * dpr / cam.z); c.fillStyle = SLOT[f.i]; c.strokeStyle = G.INK; c.lineWidth = 3 * s; c.lineJoin = 'round'; c.beginPath(); c.moveTo(f.x - 9 * s, y - 9 * s); c.lineTo(f.x + 9 * s, y - 9 * s); c.lineTo(f.x, y + 2); c.closePath(); c.stroke(); c.fill();
   }
   G.ultFront(c, w); G.geantDessin(c, w); drawFx(c); hud();
@@ -234,10 +238,10 @@ function render() {
   }
 }
 function title(c) {
-  const tall = vh > vw, st = stages[0]; G.backdrop(c, st, { x: Math.sin(G.now * .004) * 60, y: -100, z: 1 }, vw, vh, G.now);
+  const tall = vh > vw, st = stages[0]; arriere(st, { x: Math.sin(G.now * .004) * 60, y: -100, z: 1 });
   const z = tall ? Math.min(vw / 330, vh / 560) : Math.min(vw / 620, vh / 330), X = tall ? vw * .5 : vw * .72, Y = tall ? vh * .58 : vh * .74;
   c.setTransform(z, 0, 0, z, X, Y);
-  const S = G.scenery(st), p = S.pl[0]; c.drawImage(p.c, -232, -28, 464, 190);
+  G.socle(c);
   c.fillStyle = 'rgba(28,20,48,.28)'; for (const f of poster) { c.beginPath(); c.ellipse(f.x, f.y + 5, 34, 6, 0, 0, 7); c.fill(); }
   const L = [['nS', 'dS'], ['nS', 'n3'], ['nS', 'n3']]; poster.forEach((f, i) => { if (!calm) demo(f, L[i], 210); });
   for (const f of poster) { G.fighter(c, f, { s: 1.25 }); if (f.a && f.a.k !== 'nS') { c.save(); G.swoosh(c, f); c.restore(); } }
@@ -291,51 +295,68 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && !ne
 // --- Partie privée en ligne
 function codeLien() { const m = location.hash.match(/partie-([a-z0-9]{5})$/i); return m && G.lireCode(m[1]); }
 function enLigne(err) {
+  if (G.dansClaude()) return modal(`<h2>Partie privée en ligne</h2><p>Le jeu en ligne se passe sur le site du jeu. Ouvre-le tous les deux, puis partagez un code.</p><div class="acts"><a class="main" href="${G.SITE}" target="_blank" rel="noopener">Ouvrir le site</a><button data-a="close">Retour</button></div><p class="adr">${G.SITE.slice(8)}</p>`);
   modal(`<h2>Partie privée en ligne</h2>${err ? '<p class="err"></p>' : ''}<p>Chacun joue sur son appareil. L’un crée la partie, l’autre entre son code.</p><div class="acts"><button class="main" data-a="creer">Créer une partie</button></div><form id="fcode"><label for="code">Tu as un code ?</label><input id="code" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ABCDE"><button>Rejoindre</button></form><div class="acts"><button data-a="close">Retour</button></div>`);
   if (err) $('card').querySelector('.err').textContent = err;
   $('fcode').onsubmit = e => { e.preventDefault(); const c = G.lireCode($('code').value); if (c) rejoindre(c); else { $('code').focus(); $('fcode').firstChild.textContent = 'Le code a 5 lettres ou chiffres'; } };
 }
-const attente = (t, s, c = '') => modal(`<h2>${t}</h2>${c}<p>${s}</p><div class="acts">${c && !G.dansClaude() ? '<button class="main" data-a="lien">Copier le lien</button>' : ''}${c ? '<button data-a="copier">Copier le code</button>' : ''}<button data-a="netquit">Annuler</button></div>`);
-const creer = () => ouvrirNet(G.nouveauCode(), true), rejoindre = c => ouvrirNet(c, false);
-function ouvrirNet(code, hote) {
-  const N = net = { code, hote, i: hote ? 0 : 1, n: 0, ok: 0, lui: null, s: null, m: null, score: [0, 0], bat: 0, vuA: 0, attend: 0 }; pvU = null;
-  attente(hote ? 'Création…' : 'Connexion…', hote ? 'On prépare ta partie.' : 'On cherche la partie ' + code + '.');
-  const ici = f => (...a) => { if (net === N) f(...a); };
-  N.r = G.salon(code, hote, {
-    ouvert: ici(() => { if (hote) attente('Ton code', 'Donne-le à la personne que tu veux affronter. Le combat se prépare dès qu’elle arrive.', `<div class="code">${code}</div>`); }),
-    recu: ici(recuNet), perdu: ici(() => finNet('L’autre joueur a quitté la partie.')), erreur: ici(t => { fermerNet(); w = null; show('title'); enLigne(t); }),
+const attente = (t, s, c = '') => modal(`<h2>${t}</h2>${c}<p>${s}</p><div class="acts">${c ? `<button class="main" data-a="lien">${navigator.share ? 'Envoyer le lien' : 'Copier le lien'}</button><button data-a="copier">Copier le code</button>` : ''}<button data-a="netquit">Annuler</button></div>`);
+// La partie en cours est notée dans l'onglet : si le téléphone recharge la page, on y revient tout seul.
+const garde = { lire() { try { const g = JSON.parse(sessionStorage.getItem('fracas.partie')); return g && Date.now() - g.t < 10 * 60e3 && G.lireCode(g.code) && g.jeton ? g : null; } catch { return null; } }, noter() { try { net ? sessionStorage.setItem('fracas.partie', JSON.stringify({ code: net.code, hote: net.hote, jeton: net.jeton, t: Date.now() })) : sessionStorage.removeItem('fracas.partie'); } catch {} } };
+const creer = () => ouvrirNet(G.nouveauCode(), true), rejoindre = c => { const g = garde.lire(); g?.code === c ? ouvrirNet(c, g.hote, g.jeton) : ouvrirNet(c, false); };
+function ouvrirNet(code, hote, jeton = G.jeton()) {
+  if (net) fermerNet();
+  // sid : change à chaque ouverture, pour reconnaître un joueur dont la page a été rechargée.
+  const N = net = { code, hote, jeton, sid: G.jeton(), i: hote ? 0 : 1, n: 0, ok: 0, lui: null, la: 0, lien: 1, s: null, m: null, score: [0, 0], seul: performance.now(), attend: 0, env: -1, pas: 0 }; pvU = null;
+  if (codeLien() && !enfant) history.replaceState(null, '', location.pathname);
+  salleAttente(); const ici = f => (...a) => { if (net === N) f(...a); };
+  N.r = G.salon(code, hote, jeton, {
+    lien: ici(v => { N.lien = v ? 1 : 0; etatLien(); }), la: ici(v => { N.la = v ? 1 : 0; N.seul = performance.now(); N.env = -1; etatLien(); }), vide: ici(() => { if (!hote && !N.lui) salleAttente(1); }),
+    recu: ici(recuNet), jeu: ici(jeuNet), adieu: ici(() => finNet('L’autre joueur a quitté la partie.')), erreur: ici(t => { fermerNet(); w = null; show('title'); enLigne(t); }),
   });
-  N.T = setInterval(ici(() => { envoiNet(); if (N.lui && performance.now() - N.vuA > 15000) finNet('La connexion avec l’autre joueur est perdue.'); }), 250); envoiNet();
+  N.T = setInterval(ici(() => { garde.noter(); etatLien(); if (N.s) envoiJeu(1); if (N.la && N.lien) return; if (performance.now() - N.seul > (N.s && !w?.over ? 3 : 15) * 60e3) finNet(N.lui ? 'L’autre joueur n’est pas revenu.' : 'Personne n’est arrivé, la partie est fermée.'); }), 1000);
+  garde.noter(); envoiEtat();
 }
+function salleAttente(vide) {
+  const N = net; if (N.lui) return;
+  if (N.hote) attente('Ton code', 'Envoie-le à la personne que tu veux affronter. Tu peux changer d’application, la partie t’attend.', `<div class="code">${N.code}</div>`);
+  else attente(vide ? 'On attend l’autre joueur' : 'Connexion…', vide ? `La partie ${N.code} n’est pas ouverte pour l’instant. Vérifie le code avec la personne qui l’a créée. Dès qu’elle est là, tu entres.` : `On cherche la partie ${N.code}.`);
+}
+// Une ligne en haut de l'écran quand la connexion ou l'autre joueur manque.
+function etatLien() { const N = net, t = !N ? '' : !N.lien ? 'Connexion perdue, on se reconnecte…' : N.lui && !N.la ? 'L’autre joueur s’est absenté, on l’attend…' : ''; if ($('lien').textContent !== t) $('lien').textContent = t; }
 const entier = (v, max) => Number.isInteger(v) && v >= 0 && v < max;
-const envoiNet = () => { const N = net; N.r.pub({ v: VERSION, ch: cfg.ch[0], ar: cfg.ar[0], ok: N.ok, m: N.m, n: N.n, g: N.s ? N.s.envoi() : null, bat: ++N.bat % 1e6 }); };
+const envoiEtat = () => { const N = net; N.r.etat({ v: VERSION, sid: N.sid, avec: N.lui?.sid || null, ch: cfg.ch[0], ar: cfg.ar[0], ok: N.ok, m: N.m, n: N.n }); };
+// Les touches partent tout de suite quand elles changent, sinon une image sur trois.
+function envoiJeu(force) { const N = net, g = N.s.envoi(), k = g.i.at(-1); if (!force && k === N.env && ++N.pas % 3) return; N.env = k; N.r.jeu({ p: N.m.rs, g }); }
+function jeuNet(e) { const N = net; if (!N.s || !e || e.p !== N.m.rs) return; N.s.recoit(e.g); if (N.s.stop) finNet('Les deux écrans ne montrent plus le même combat. Relancez une partie.'); }
 function recuNet(e) {
   const N = net; if (!e || e.v === undefined) return;
   if (e.v !== VERSION) return finNet('Vous n’avez pas la même version du jeu. Rechargez la page tous les deux.');
-  if (e.bye) return finNet('L’autre joueur a quitté la partie.');
-  if (!entier(e.ch, 6) || !entier(e.ar, 3)) return;
-  N.vuA = performance.now(); const debut = !N.lui; N.lui = e;
-  if (debut) { G.sfx('go'); cfg.mode = 'net'; openSelect(); modal(''); }
+  if (!entier(e.ch, 6) || !entier(e.ar, 3) || typeof e.sid !== 'string') return;
+  const debut = !N.lui, retour = !debut && N.lui.sid !== e.sid; N.lui = e;
+  if (retour) { N.s = N.m = null; N.n = N.ok = 0; N.score = [0, 0]; w = null; podium = null; ended = paused = 0; $('tip').textContent = ''; big(''); }
+  if (debut || retour) { G.sfx('go'); cfg.mode = 'net'; openSelect(); modal(retour ? '<h2>Il est de retour</h2><p>L’autre joueur a rouvert la page. Choisissez vos combattants pour un nouveau combat.</p><div class="acts"><button class="main" data-a="close">D’accord</button></div>' : ''); envoiEtat(); }
+  etatLien(); if (e.avec !== N.sid) return;
   // L'hôte lance dès que les deux sont prêts, et l'invité suit avec les mêmes réglages.
   if (N.hote && N.ok === N.n + 1 && e.ok === N.n + 1) lancerNet({ n: N.n + 1, rs: R() * 2147483647 | 0, st: cfg.stage, c: [[cfg.ch[0], cfg.ar[0]], [e.ch, e.ar]] });
   else if (!N.hote && e.m && e.m.n === N.n + 1 && entier(e.m.st, 6) && Number.isInteger(e.m.rs) && Array.isArray(e.m.c) && e.m.c.length === 2 && e.m.c.every(c => Array.isArray(c) && entier(c[0], 6) && entier(c[1], 3))) lancerNet(e.m);
-  if (N.s && e.g && e.n === N.n) { N.s.recoit(e.g); if (N.s.stop) finNet('Les deux écrans ne montrent plus le même combat. Relancez une partie.'); }
 }
-function lancerNet(m) { const N = net; N.m = m; N.n = m.n; N.attend = 0; begin(m); N.s = G.duo(w, N.i); envoiNet(); }
-function pret() { net.ok = net.n + 1; modal('<h2>Tu es prêt</h2><p>On attend l’autre joueur.</p><div class="acts"><button data-a="netsel">Modifier mon choix</button><button data-a="netquit">Quitter la partie</button></div>'); envoiNet(); }
+function lancerNet(m) { const N = net; N.m = m; N.n = m.n; N.attend = 0; N.env = -1; begin(m); N.s = G.duo(w, N.i); envoiEtat(); }
+function pret() { net.ok = net.n + 1; modal('<h2>Tu es prêt</h2><p>On attend l’autre joueur.</p><div class="acts"><button data-a="netsel">Modifier mon choix</button><button data-a="netquit">Quitter la partie</button></div>'); envoiEtat(); if (net.lui) recuNet(net.lui); }
 // Une image du combat en ligne. Renvoie 0 pendant qu'on attend l'autre joueur.
 function pasNet(i) {
-  const N = net, ok = N.s.tick(i); envoiNet();
+  const N = net, ok = N.s.tick(i); envoiJeu();
   if (ok) { if (N.attend > 40) $('tip').textContent = ''; N.attend = 0; } else if (++N.attend === 41) { $('tip').textContent = 'On attend l’autre joueur…'; tipT = 0; }
   if (!ok) events(); return ok;
 }
-function fermerNet() { if (!net) return; const N = net; clearInterval(N.T); net = null; N.r?.pub({ v: VERSION, bye: 1 }); setTimeout(() => N.r?.quitter(), 400); }
+function fermerNet() { if (!net) return; const N = net; clearInterval(N.T); net = null; garde.noter(); N.r?.quitter(); etatLien(); }
 function finNet(t) { fermerNet(); ended = paused = 1; G.fighting = false; big(''); $('tip').textContent = ''; modal('<h2>Partie terminée</h2><p></p><div class="acts"><button class="main" data-a="netmenu">Nouvelle partie en ligne</button><button data-a="quit">Accueil</button></div>'); $('card').querySelector('p').textContent = t; }
 function quitterNet() { fermerNet(); modal(''); w = null; podium = null; if (cfg.mode === 'net') cfg.mode = 'duel'; show('title'); }
 const copier = (t, b) => navigator.clipboard.writeText(t).then(() => 'Copié', () => 'Copie impossible').then(s => { b.textContent = s; });
 const ACTNET = {
-  creer, netquit: quitterNet, netok: pret, netsel() { modal(''); w = null; podium = null; net.ok = net.n; envoiNet(); openSelect(); }, netmenu() { quitterNet(); enLigne(); },
-  copier() { copier(net.code, $('card').querySelector('[data-a=copier]')); }, lien() { copier(location.href.split('#')[0] + '#partie-' + net.code, $('card').querySelector('[data-a=lien]')); },
+  creer, netquit: quitterNet, netok: pret, netsel() { modal(''); w = null; podium = null; net.s = null; net.ok = net.n; envoiEtat(); openSelect(); }, netmenu() { quitterNet(); enLigne(); },
+  copier() { copier(net.code, $('card').querySelector('[data-a=copier]')); },
+  lien() { const url = location.href.split('#')[0] + '#partie-' + net.code, b = $('card').querySelector('[data-a=lien]'); if (navigator.share) navigator.share({ title: 'brawFaFa', text: 'Viens m’affronter sur brawFaFa, code ' + net.code, url }).catch(e => { if (e.name !== 'AbortError') copier(url, b); }); else copier(url, b); },
 };
 
 // --- Téléphone à la verticale : on met en pause, et si la rotation est verrouillée on tourne le jeu lui-même.
@@ -371,8 +392,9 @@ let sp = 0;
 function loop(t) {
   requestAnimationFrame(loop); if (horiz) return;
   let d = Math.min(100, t - last); last = t;
+  if (Math.abs(d - 16.7) < 2.5) d = 1000 / 60; // les petits écarts d'horloge feraient sauter ou doubler une image
   // Si l'appareil peine, on baisse la définition de l'image plutôt que la fluidité.
-  if (screen === 'fight' && !paused) { lent = d > 24 && d < 100 ? lent + 1 : Math.max(0, lent - .5); if (lent > 40 && cap > 1) { cap -= .5; lent = 0; size(); } }
+  if (screen === 'fight' && !paused) { lent = d > 24 ? lent + 1 : Math.max(0, lent - .5); if (lent > 24 && cap > 1) { cap = Math.max(1, cap - .25); lent = 0; size(); } }
   if (slow > 0) { slow -= d / 16.7; d *= .3; }
   acc += d; let n = 0; while (acc >= 1000 / 60 && n++ < 5) { acc -= 1000 / 60; tick(); } if (n > 5) acc = 0;
   if (!n) return;
@@ -380,6 +402,8 @@ function loop(t) {
   if (screen === 'select') preview(); else if (!paused && !ended) render();
   if (podium && ended) { const c = $('pod'); if (c) { fit(c); const x = c.getContext('2d'), z = c.height / 128; x.setTransform(1, 0, 0, 1, 0, 0); G.backdrop(x, w.stage, { x: 0, y: 0, z: 1 }, c.width, c.height); x.setTransform(z, 0, 0, z, c.width / 2, c.height * .95); G.fighter(x, podium); } }
 }
-show('title'); requestAnimationFrame(loop); if (codeLien() && (enfant || !debout.matches || !app.classList.contains('touch'))) rejoindre(codeLien()); else if (codeLien()) debout.addEventListener('change', () => { if (!net) rejoindre(codeLien()); }, { once: true });
+show('title'); requestAnimationFrame(loop);
+// Lien de partie, ou page rechargée pendant une partie. Sur téléphone à la verticale, on attend qu'il soit tourné.
+{ const g = garde.lire(), c = codeLien() || g?.code, go = () => { if (!net && !horiz && !G.dansClaude()) rejoindre(c); }; if (c) { if (enfant || !debout.matches || !app.classList.contains('touch')) go(); else debout.addEventListener('change', go, { once: true }); } }
 G.debug = { get w() { return w; }, get net() { return net; }, set intro(v) { intro = v; }, cam, cfg };
 }

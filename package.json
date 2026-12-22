@@ -1,0 +1,13 @@
+{
+  "name": "brawfafa",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "netlify dev",
+    "test": "node --test --test-force-exit test/*.test.mjs"
+  },
+  "dependencies": {
+    "@netlify/server": "0.2.4"
+  }
+}

@@ -80,48 +80,42 @@ G.duo = (w, moi) => {
   return S;
 };
 
-// --- Liaison. Chaque joueur envoie sans cesse son état complet : un message perdu est rattrapé par le suivant.
-// Dans Claude, on passe par le salon de la page. Ailleurs, les deux navigateurs se parlent directement (WebRTC, bibliothèque PeerJS).
-const LETTRES = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-G.nouveauCode = () => { const a = new Uint32Array(5); crypto.getRandomValues(a); return [...a].map(v => LETTRES[v % LETTRES.length]).join(''); };
+// --- Liaison. Les deux joueurs passent par le serveur du site (netlify/server), jamais directement de l'un à l'autre :
+// certains réseaux bloquent les connexions directes. Si la connexion tombe ou si le téléphone met la page en veille,
+// on se reconnecte tout seul avec le même jeton et la partie reprend là où elle en était.
+const LETTRES = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', tirer = n => { const a = new Uint32Array(n); crypto.getRandomValues(a); return [...a].map(v => LETTRES[v % LETTRES.length]).join(''); };
+G.nouveauCode = () => tirer(5); G.jeton = () => tirer(20);
 G.lireCode = s => { const c = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return c.length === 5 ? c : null; };
-G.dansClaude = () => typeof self !== 'undefined' && !!self.claude?.use;
-const delai = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms, 'tard'))]);
-// cb : ouvert(), recu(état), perdu(), erreur(message)
-G.salon = (code, hote, cb) => (G.dansClaude() ? parClaude : parPair)(code, hote, cb);
-
-function parClaude(code, hote, cb) {
-  let r = null, fini = 0, etat = {}, lui = null, T = 0;
-  const pub = e => { etat = e; r?.presence({ s: { ...e, hote: hote ? 1 : 0, avec: hote ? lui : null } }).catch(() => {}); };
-  (async () => {
-    const room = await delai(self.claude.use('room'), 15000);
-    if (fini) return; if (!room || room === 'tard') return cb.erreur('Le jeu en ligne n’est pas disponible ici. Il faut être connecté à Claude et avoir été invité sur cette page.');
-    try { r = await room.join('partie-' + code.toLowerCase()); } catch { if (!fini) cb.erreur('Impossible de rejoindre le salon. Réessaie dans un instant.'); return; }
-    if (fini) return r.leave().catch(() => {});
-    r.onPeers(({ peers }) => {
-      if (fini) return; const mon = peers.find(p => p.sameTab)?.peer, autres = peers.filter(p => !p.sameTab && p.kind === 'viewer' && p.presence.s && !!p.presence.s.hote !== hote);
-      if (!lui) { const p = autres[0]; if (!p) return; if (!hote) { if (!p.presence.s.avec) return; if (p.presence.s.avec !== mon) return fini = 1, r.leave().catch(() => {}), cb.erreur('Cette partie est déjà complète.'); } lui = p.peer; clearTimeout(T); pub(etat); }
-      const p = autres.find(p => p.peer === lui); if (p) cb.recu(p.presence.s); else if (!peers.some(p => p.peer === lui)) { fini = 1; cb.perdu(); }
-    }, () => { if (!fini) { fini = 1; cb.erreur('La connexion au salon a été coupée.'); } });
-    pub(etat); cb.ouvert(); if (!hote) T = setTimeout(() => { if (!lui && !fini) { fini = 1; r.leave().catch(() => {}); cb.erreur('Aucune partie ouverte avec ce code.'); } }, 9000);
-  })();
-  return { pub, quitter() { fini = 1; clearTimeout(T); r?.leave().catch(() => {}); } };
-}
-
-let charge = null;
-const peerjs = () => charge ||= new Promise((ok, non) => { const s = document.createElement('script'); s.src = 'vendor/peerjs.min.js'; s.onload = ok; s.onerror = () => { charge = null; non(); }; document.head.append(s); });
-function parPair(code, hote, cb) {
-  let P = null, c = null, fini = 0, etat = null, T = 0;
-  const id = k => 'brawfafa-' + k.toLowerCase(), pub = e => { etat = e; if (c?.open && (c.dataChannel?.bufferedAmount || 0) < 60000) try { c.send(e); } catch {} };
-  const echec = t => { if (fini) return; fini = 1; clearTimeout(T); P?.destroy(); cb.erreur(t); };
-  const lier = k => { c = k; k.on('open', () => { clearTimeout(T); if (etat) pub(etat); }); k.on('data', d => { if (fini || k !== c || !d || typeof d !== 'object') return; if (d.plein) return echec('Cette partie est déjà complète.'); cb.recu(d); }); k.on('close', () => { if (!fini && k === c) { fini = 1; P.destroy(); cb.perdu(); } }); };
-  peerjs().then(() => {
-    if (fini) return; P = new Peer(hote ? id(code) : undefined, { debug: 0, ...G.serveur });
-    P.on('open', () => { if (fini) return; if (hote) return cb.ouvert(); if (c) return; lier(P.connect(id(code), { serialization: 'json', reliable: false })); T = setTimeout(() => echec('La connexion entre vos deux appareils n’a pas pu se faire. Certains réseaux la bloquent : essaie en wifi, ou en partage de connexion.'), 20000); });
-    P.on('connection', k => { if (c) { k.on('open', () => { k.send({ plein: 1 }); setTimeout(() => k.close(), 800); }); } else lier(k); });
-    P.on('disconnected', () => { if (!fini && !P.destroyed) setTimeout(() => { if (!fini && !P.destroyed && P.disconnected) P.reconnect(); }, 1500); });
-    P.on('error', e => { if (e.type === 'peer-unavailable') echec('Aucune partie ouverte avec ce code.'); else if (e.type === 'unavailable-id') echec('Ce code est déjà pris. Crée une nouvelle partie.'); else if (!c?.open) echec('Le serveur de mise en relation ne répond pas. Vérifie ta connexion et réessaie.'); });
-  }, () => echec('Le module en ligne n’a pas pu se charger.'));
-  return { pub, quitter() { fini = 1; clearTimeout(T); setTimeout(() => P?.destroy(), 300); } };
-}
+// Dans Claude, la page ne peut pas joindre le serveur : le jeu en ligne se fait sur le site.
+G.SITE = 'https://brawfafa.netlify.app'; G.dansClaude = () => typeof self !== 'undefined' && !!self.claude?.use;
+// cb : lien(oui) notre propre connexion, la(oui) présence de l'autre, vide() personne n'a encore ouvert ce code,
+// recu(état), jeu(touches), adieu(), erreur(message)
+G.salon = (code, hote, jeton, cb) => {
+  let s = null, fini = 0, etat = null, pret = 0, essais = 0, T = 0, vu = 0, cachee = 0;
+  const dire = t => { if (s?.readyState === 1 && s.bufferedAmount < 60000) s.send(t); };
+  const fin = t => { if (fini) return; couper(); cb.erreur(t); };
+  function couper() { fini = 1; clearTimeout(T); clearInterval(C); removeEventListener('online', revenir); removeEventListener('pageshow', revenir); document.removeEventListener('visibilitychange', visible); const v = s; s = null; if (v) try { v.close(); } catch {} }
+  function lire(m) {
+    vu = performance.now(); if (typeof m !== 'string') return; let d = null; if (m.length > 1) try { d = JSON.parse(m.slice(1)); } catch { return; }
+    if (m[0] === 'E') cb.recu(d); else if (m[0] === 'G') cb.jeu(d); else if (m[0] === 'C') {
+      if (d.t === 'ok') { pret = 1; essais = 0; if (etat) dire('E' + etat); cb.lien(true); }
+      else if (d.t === 'la' || d.t === 'parti') cb.la(d.t === 'la'); else if (d.t === 'vide') cb.vide();
+      else if (d.t === 'plein') fin('Cette partie est déjà complète.'); else if (d.t === 'pris') fin('Ce code est déjà pris. Crée une nouvelle partie.'); else if (d.t === 'stop') fin('Trop de parties sont ouvertes en ce moment. Réessaie dans un instant.');
+      else if (d.t === 'adieu') { couper(); cb.adieu(); }
+    }
+  }
+  function ouvrir() {
+    if (fini) return; clearTimeout(T); const v = s; let k; pret = 0; s = null; if (v) try { v.close(); } catch {}
+    try { k = s = new WebSocket(G.serveur || location.origin.replace(/^http/, 'ws') + '/api/salon'); } catch { return plusTard(); }
+    vu = performance.now(); k.onopen = () => k.send('S' + JSON.stringify({ c: code, r: hote ? 'h' : 'i', j: jeton }));
+    k.onmessage = e => { if (k === s) lire(e.data); }; k.onclose = e => { if (k !== s) return; s = null; if (e.code === 4001) fin('Cette partie est ouverte dans un autre onglet.'); else plusTard(); };
+  }
+  function plusTard() { if (fini) return; if (pret || !essais) cb.lien(false); pret = 0; clearTimeout(T); T = setTimeout(ouvrir, Math.min(5000, 250 * 2 ** essais++)); }
+  // Au retour sur la page, la connexion a souvent été coupée sans prévenir : on en refait une sans attendre.
+  const revenir = () => { if (!fini) { essais = 0; ouvrir(); } }, visible = () => { if (document.hidden) cachee = performance.now(); else if (performance.now() - cachee > 1500) revenir(); };
+  const C = setInterval(() => { if (!s) return; if (performance.now() - vu > (pret ? 9000 : 20000)) { const v = s; s = null; try { v.close(); } catch {} plusTard(); } else if (pret) dire('P'); }, 3000);
+  addEventListener('online', revenir); addEventListener('pageshow', revenir); document.addEventListener('visibilitychange', visible);
+  setTimeout(ouvrir);
+  return { etat(e) { const t = JSON.stringify(e); if (t !== etat) { etat = t; if (pret) dire('E' + t); } }, jeu(g) { if (pret) dire('G' + JSON.stringify(g)); }, quitter() { if (pret) dire('B'); couper(); } };
+};
 }

@@ -7,17 +7,27 @@ Jeu de combat de plateformes dans le navigateur, inspiré du principe de Brawlha
 ## Ce qu'on y trouve
 
 - **Six combattants**, avec trois armes chacun, interchangeables en plein combat, et une attaque ultime.
+- **Six grandes arènes en relief**, avec buttes, terrasses, îlots et plateformes mobiles.
 - **Des arènes qui se cassent.** Chaque dalle cassée remplit une jauge. Le joueur qui la termine réveille le géant du décor, qui attaque ses adversaires.
 - **Des modes solo et à deux** : duel, série de cinq combats, mêlée à quatre, deux joueurs sur le même clavier, entraînement.
 - **Des parties privées en ligne** : l'un crée la partie, l'autre entre son code à cinq caractères.
 
 ## Lancer le jeu
 
-Il n'y a rien à compiler. Sers le dossier avec n'importe quel serveur web, puis ouvre l'adresse affichée :
+Le jeu lui-même n'a rien à compiler : sers le dossier `public` avec n'importe quel serveur web.
 
 ```sh
-python3 -m http.server 8000
+python3 -m http.server 8000 -d public
 ```
+
+Pour essayer aussi les parties en ligne, il faut Node 24 et la commande [Netlify](https://docs.netlify.com/cli/get-started/) :
+
+```sh
+npm install
+netlify dev
+```
+
+`npm test` vérifie le serveur des parties privées.
 
 ## Commandes
 
@@ -33,7 +43,7 @@ python3 -m http.server 8000
 
 ## Comment marche le jeu en ligne
 
-Les deux navigateurs se connectent directement l'un à l'autre (WebRTC). Le serveur public gratuit de [PeerJS](https://peerjs.com) sert seulement à les mettre en relation. Certains réseaux très fermés peuvent bloquer la connexion.
+Les deux joueurs passent par un petit serveur (`netlify/server`, sur Netlify Server) qui transmet leurs messages. Aucune connexion directe entre les appareils n'est nécessaire, donc le type de réseau ne compte pas. Si un joueur perd sa connexion, change d'application ou recharge la page, sa place lui est gardée.
 
 Chaque appareil calcule le même combat et n'envoie que les touches de son joueur. Si une touche arrive en retard, le jeu revient quelques images en arrière et rejoue la suite, ce qui garde des commandes rapides malgré le délai.
 
@@ -41,11 +51,11 @@ Chaque appareil calcule le même combat et n'envoie que les touches de son joueu
 
 | Fichier | Rôle |
 | --- | --- |
-| `js/fighters.js` | Combattants, armes, attaques, combos, arènes |
-| `js/engine.js` | Règles du combat, sans affichage |
-| `js/ai.js` | Adversaire contrôlé par l'ordinateur |
-| `js/net.js` | Synchronisation et liaison entre deux joueurs |
-| `js/draw.js`, `js/ult.js`, `js/stages.js` | Dessin des personnages, des ultimes et des décors |
-| `js/input.js`, `js/audio.js` | Commandes et sons |
-| `js/main.js` | Écrans, caméra, effets et boucle de jeu |
-| `vendor/` | PeerJS 1.5.5, sous licence MIT |
+| `netlify/server/` | Serveur des parties privées |
+| `public/js/fighters.js` | Combattants, armes, attaques, combos, arènes |
+| `public/js/engine.js` | Règles du combat, sans affichage |
+| `public/js/ai.js` | Adversaire contrôlé par l'ordinateur |
+| `public/js/net.js` | Synchronisation et liaison entre deux joueurs |
+| `public/js/draw.js`, `public/js/ult.js`, `public/js/stages.js` | Dessin des personnages, des ultimes et des décors |
+| `public/js/input.js`, `public/js/audio.js` | Commandes et sons |
+| `public/js/main.js` | Écrans, caméra, effets et boucle de jeu |

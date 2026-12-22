@@ -15,6 +15,7 @@
 <body>
 <div id="app" data-screen="title">
   <div id="view">
+    <canvas id="fond" aria-hidden="true"></canvas>
     <canvas id="cv" aria-label="Arène de combat"></canvas>
     <div id="hud"></div>
     <div id="coach"></div>
@@ -70,6 +71,8 @@
     <h2>Tourne ton téléphone</h2><p>brawFaFa se joue à l’horizontale.</p>
     <button id="force">Mon écran ne tourne pas</button></div>
   </section>
+
+  <div id="lien" role="status"></div>
 
   <section id="modal" class="screen" role="dialog" aria-modal="true"><div id="card"></div></section>
 </div>

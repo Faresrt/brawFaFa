@@ -126,7 +126,7 @@ G.chars = [
     ],
   },
   {
-    id: 'isae', nom: 'Isaé', titre: 'Gardienne des marées', style: 'Contrôle l’espace et tend des pièges', col: '#1f9fd6', fx: '#aef0ff', vit: 7, poids: 1.02, saut: 15.6, taille: .97,
+    id: 'isae', nom: 'Isaé', titre: 'Gardienne des marées', style: 'Contrôle l’espace et tend des pièges', col: '#1f9fd6', fx: '#aef0ff', vit: 7, poids: 1.09, saut: 15.6, taille: .97,
     ult: { nom: 'Grande marée', txt: 'Une baleine d’écume surgit et emporte l’arène avec sa vague.' },
     armes: [
       arme('arc',
@@ -191,12 +191,27 @@ G.stats = (ch, a) => {
 G.geants = { kites: 'Le Dragon', baleine: 'La Baleine', forge: 'Le Titan', abysses: 'La Méduse', toits: 'Le Train céleste', orbite: 'La Lune éclatée' };
 
 // Les arènes : x = centre, y = dessus, s = bloc plein (sinon plateforme traversable), mx/my = va-et-vient, sp = vitesse.
+// pl : blocs. s = plein, avec des dalles qui se cassent ; sinon plateforme qu'on traverse par en dessous.
+// bu : buttes, des lignes de relief posées sur un bloc, qu'on monte en courant. sp : places de départ.
+// B : limites de sortie. mx, my, sp : déplacement d'une plateforme.
 G.stages = [
-  { id: 'kites', nom: 'Le Dragon des vents', pl: [{ x: 0, y: 0, w: 900, h: 130, s: 1 }, { x: -260, y: -150, w: 210, h: 18 }, { x: 260, y: -150, w: 210, h: 18 }] },
-  { id: 'baleine', nom: 'La Baleine-monde', pl: [{ x: 0, y: 0, w: 980, h: 140, s: 1 }, { x: -300, y: -140, w: 190, h: 18, my: 26, sp: .02 }, { x: 60, y: -230, w: 200, h: 18, my: 26, sp: .015 }] },
-  { id: 'forge', nom: 'Le Titan de lave', pl: [{ x: 0, y: 0, w: 1020, h: 150, s: 1 }, { x: 0, y: -165, w: 230, h: 18, mx: 260, sp: .008 }] },
-  { id: 'abysses', nom: 'Les Abysses lumineux', pl: [{ x: -330, y: 0, w: 480, h: 150, s: 1 }, { x: 330, y: 0, w: 480, h: 150, s: 1 }, { x: 0, y: -140, w: 200, h: 18, my: 50, sp: .018 }] },
-  { id: 'toits', nom: 'Nuit des lanternes', pl: [{ x: 0, y: 0, w: 780, h: 170, s: 1 }, { x: -470, y: -120, w: 170, h: 18 }, { x: 470, y: -120, w: 170, h: 18 }, { x: 0, y: -250, w: 190, h: 18 }] },
-  { id: 'orbite', nom: 'L’Orbite brisée', pl: [{ x: 0, y: 0, w: 700, h: 140, s: 1 }, { x: -300, y: -150, w: 180, h: 18, mx: 180, sp: .011 }, { x: 300, y: -250, w: 180, h: 18, mx: 180, sp: .011 }] },
+  { id: 'kites', nom: 'Le Dragon des vents', B: { x: 1330, up: -1000, dn: 660 }, sp: [-240, 130, -560, 560],
+    pl: [{ x: 0, y: 0, w: 1540, h: 130, s: 1 }, { x: -590, y: -120, w: 300, h: 120, s: 1 }, { x: -230, y: -245, w: 220, h: 18 }, { x: 160, y: -190, w: 210, h: 18 }, { x: 500, y: -290, w: 230, h: 18, my: 34, sp: .016 }],
+    bu: [[[270, 0], [380, -46], [470, -104], [640, -112], [760, 0]]] },
+  { id: 'baleine', nom: 'La Baleine-monde', B: { x: 1420, up: -1020, dn: 680 }, sp: [-230, 230, -640, 640],
+    pl: [{ x: 0, y: 0, w: 1720, h: 140, s: 1 }, { x: -640, y: -170, w: 210, h: 18, my: 26, sp: .02 }, { x: 620, y: -160, w: 210, h: 18, my: 26, sp: .017 }, { x: -260, y: -285, w: 230, h: 90, s: 1 }, { x: 240, y: -300, w: 210, h: 18, mx: 110, sp: .011 }],
+    bu: [[[-430, 0], [-300, -52], [-130, -96], [60, -112], [230, -86], [340, -44], [430, 0]]] },
+  { id: 'forge', nom: 'Le Titan de lave', B: { x: 1400, up: -1000, dn: 680 }, sp: [-200, 200, -640, 640],
+    pl: [{ x: 0, y: 0, w: 1680, h: 150, s: 1 }, { x: -700, y: -130, w: 280, h: 130, s: 1 }, { x: 700, y: -130, w: 280, h: 130, s: 1 }, { x: 0, y: -175, w: 230, h: 18, mx: 280, sp: .008 }, { x: 0, y: -320, w: 260, h: 18 }],
+    bu: [[[-560, -130], [-470, -118], [-300, 0]], [[300, 0], [470, -118], [560, -130]]] },
+  { id: 'abysses', nom: 'Les Abysses lumineux', B: { x: 1440, up: -1000, dn: 680 }, sp: [-260, 260, -700, 700],
+    pl: [{ x: -500, y: 0, w: 780, h: 150, s: 1 }, { x: 500, y: -56, w: 780, h: 150, s: 1 }, { x: 0, y: -130, w: 170, h: 18, my: 70, sp: .018 }, { x: -330, y: -220, w: 220, h: 18 }, { x: 720, y: -176, w: 260, h: 120, s: 1 }, { x: 340, y: -290, w: 220, h: 18 }],
+    bu: [[[-880, 0], [-790, -58], [-690, -92], [-580, -74], [-450, 0]]] },
+  { id: 'toits', nom: 'Nuit des lanternes', B: { x: 1440, up: -1040, dn: 700 }, sp: [-230, 230, -640, 640],
+    pl: [{ x: 0, y: 0, w: 700, h: 170, s: 1 }, { x: -660, y: -120, w: 420, h: 170, s: 1 }, { x: 670, y: 66, w: 440, h: 170, s: 1 }, { x: 690, y: -90, w: 200, h: 18 }, { x: -330, y: -260, w: 190, h: 18 }, { x: 300, y: -210, w: 200, h: 18 }, { x: 0, y: -350, w: 210, h: 18 }],
+    bu: [[[-170, 0], [-90, -44], [0, -96], [90, -44], [170, 0]]] },
+  { id: 'orbite', nom: 'L’Orbite brisée', B: { x: 1360, up: -1020, dn: 680 }, sp: [-150, 250, -640, 640],
+    pl: [{ x: 0, y: 0, w: 960, h: 140, s: 1 }, { x: -690, y: -110, w: 300, h: 110, s: 1 }, { x: 690, y: -170, w: 300, h: 110, s: 1 }, { x: -330, y: -250, w: 180, h: 18, mx: 170, sp: .011 }, { x: 330, y: -330, w: 180, h: 18, mx: 170, sp: .011 }],
+    bu: [[[-440, 0], [-350, -66], [-260, -92], [-130, 0]], [[60, 0], [150, -36], [230, -36], [300, 0]]] },
 ];
 }

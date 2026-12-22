@@ -26,10 +26,10 @@ G.think = (w, f) => {
     const d = Math.sign(b.x - f.x); inp.x = d;
     if (f.st === 'free' && m.n % (f.ai.lv ? 3 : 7) === 0) {
       if (f.wall && f.walls) inp.jump = 1;
-      else if (f.vy > 1 && f.y > -70) {
+      else if (f.vy > 1 && f.y > b.y - 70) {
         if (f.jumps > 0) inp.jump = 1;
-        else if (f.rec && f.y > 10) { inp.y = -1; inp.heavy = 1; }
-        else if (f.dcd <= 0 && f.y > 20) { inp.y = -.6; inp.dodge = 1; }
+        else if (f.rec && f.y > b.y + 10) { inp.y = -1; inp.heavy = 1; }
+        else if (f.dcd <= 0 && f.y > b.y + 20) { inp.y = -.6; inp.dodge = 1; }
       }
     }
     return inp;
@@ -63,9 +63,9 @@ G.think = (w, f) => {
   if (f.st === 'free' && f.ult >= 100 && !w.U && ad < 330 && Math.abs(dy) < 150 && o.inv <= 0 && R() < [.015, .05, .12][f.ai.lv]) return { ...inp, ult: 1 };
   // Choix d'une attaque
   if (f.st === 'free' && m.n >= (m.next || 0) && o.inv < 10) {
-    const frag = f.gr && w.sol.some(s => s.c.some(c => c.hp === 1 && Math.abs(c.x - f.x) < s.l * .5 + 10)) && R() < .8; // dalle prête à céder sous ses pieds
+    const frag = f.gr && w.sol.some(s => Math.abs(s.p.y - f.y) < 8 && s.c.some(c => c.hp === 1 && Math.abs(c.x - f.x) < s.l * .5 + 10)) && R() < .8; // dalle prête à céder sous ses pieds
     const ks = f.gr ? ['n1', 'sL', 'dL', 'nS', 'sS', 'dS'] : ['nA', 'sA', 'dA', 'gp', 'rec'];
-    const ok = ks.filter(k => reaches(f, o, k, dir) && (k !== 'rec' || dy < -70 && f.y < 0) && (k !== 'gp' || G.floorAt(w, f.x + f.vx * 12, f.y) && G.floorAt(w, f.x, f.y)) && !(f.gr && f.k.m[k].sig && f.gr.s && f.ai.lv && frag) && !(f.k.m[k].sig && R() > L.sig * (o.dmg > 80 ? 1.7 : 1)));
+    const ok = ks.filter(k => reaches(f, o, k, dir) && (k !== 'rec' || dy < -70 && under) && (k !== 'gp' || G.floorAt(w, f.x + f.vx * 12, f.y) && G.floorAt(w, f.x, f.y)) && !(f.gr && f.k.m[k].sig && f.gr.s && f.ai.lv && frag) && !(f.k.m[k].sig && R() > L.sig * (o.dmg > 80 ? 1.7 : 1)));
     m.next = m.n + (o.stun ? 2 : L.re * (.6 + R() * .8));
     if (ok.length && R() < (o.stun ? Math.min(1, L.ag + .2) : L.ag)) {
       const k = ok[R() * ok.length | 0], d = DIR[k], a = f.k.m[k], h = a.sig ? 1 : 0;
@@ -82,9 +82,11 @@ G.think = (w, f) => {
   if (f.ai.lv === 0 && m.n % 150 < 55) inp.x = 0;
   const nx = f.x + (inp.x || 0) * 58;
   if (f.gr && inp.x && !G.floorAt(w, nx, f.y - 5)) {
-    if (G.floorAt(w, f.x + inp.x * 330, f.y - 200) && Math.sign(dx) === inp.x) inp.jump = m.n % 2; else inp.x = 0;
+    if (G.floorAt(w, f.x + inp.x * 300, f.y - 200) && Math.sign(dx) === inp.x) inp.jump = m.n % 2; else inp.x = 0;
   }
-  if (f.gr && !f.gr.s && dy > 60 && m.n % 20 === 0) inp.y = 1;
+  // Un bloc barre le passage : on saute, et on resaute en l'air pour passer par-dessus.
+  if (inp.x && f.wall === inp.x && f.st === 'free' && (f.gr || f.vy > 0 && f.jumps > 0)) inp.jump = m.n % 2;
+  if (f.gr && !f.gr.s && !f.gr.r && dy > 60 && m.n % 20 === 0) inp.y = 1;
   if (dy < -85 && ad < 230 && f.st === 'free' && (f.gr || f.vy > 0) && m.n % (f.gr ? 12 : 18) === 0) inp.jump = 1;
   else if (f.gr && m.n % 50 === 0 && R() < .25) inp.jump = 1;
   return inp;
