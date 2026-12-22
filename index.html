@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>brawFaFa, combat de plateformes</title>
+<meta name="claude:search" content="brawFaFa est un jeu de combat de plateformes en 2D dans le style de Brawlhalla et Smash Bros. On choisit parmi six combattants originaux, chacun avec trois armes interchangeables en plein combat et une attaque ultime. On casse le sol de l'arène pour réveiller le géant qui y vit et éjecter ses adversaires. Solo contre l'ordinateur, mêlée à quatre, série de combats, deux joueurs sur le même clavier, partie privée en ligne avec un code et entraînement. Clavier, manette ou tactile en paysage.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="brawFaFa">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" data-screen="title">
+  <div id="view">
+    <canvas id="cv" aria-label="Arène de combat"></canvas>
+    <div id="hud"></div>
+    <div id="coach"></div>
+    <button id="bpause" class="ico" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button>
+    <div id="big" aria-live="polite"></div>
+    <div id="tip"></div>
+  </div>
+
+  <i id="probe"></i>
+  <div id="pad" aria-label="Commandes tactiles">
+    <div id="stick"><i></i></div>
+    <div id="btns">
+      <b data-b="jump"><svg viewBox="0 0 24 24"><path d="M12 20V5M5 11l7-7 7 7"/></svg>Saut</b>
+      <b data-b="heavy"><svg viewBox="0 0 24 24"><path d="M12 2l3 7 7 .6-5.4 4.7L18.3 22 12 17.8 5.7 22l1.7-7.7L2 9.6 9 9z"/></svg>Spé</b>
+      <b data-b="swap"><svg viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg>Arme</b>
+      <b data-b="light"><svg viewBox="0 0 24 24"><path d="M4 20L19 5M14 4h6v6M5 14l5 5"/></svg>Attaque</b>
+      <b data-b="ult"><svg viewBox="0 0 24 24"><path d="M13 2L5 14h6l-1 8 9-13h-7z"/></svg>Ultime</b>
+      <b data-b="dodge"><svg viewBox="0 0 24 24"><path d="M4 7h9M2 12h9M4 17h9M14 5l7 7-7 7"/></svg>Esquive</b>
+    </div>
+  </div>
+
+  <section id="title" class="screen">
+    <div class="lead">
+      <h1>brawFaFa</h1>
+      <p>Casse l’arène, réveille son géant, éjecte tout le monde.</p>
+      <nav>
+        <button data-mode="duel" class="main">Duel contre l’ordi</button>
+        <button data-mode="net" class="main net">En ligne avec un code</button>
+        <button data-mode="serie">Série de 5 combats</button>
+        <button data-mode="melee">Mêlée à quatre</button>
+        <button data-mode="deux">À deux, même clavier</button>
+        <button data-mode="train">Entraînement</button>
+        <button data-help>Commandes et combos</button>
+        <button data-full hidden>Plein écran</button>
+      </nav>
+    </div>
+  </section>
+
+  <section id="select" class="screen" data-step="1">
+    <header><button id="back" class="ico" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2></h2></header>
+    <div id="slots" class="seg"></div>
+    <div id="level" class="seg"></div>
+    <button id="go" class="main"></button>
+    <div id="who">
+      <div class="stagebox"><canvas id="pv"></canvas><div id="pvname"></div><div id="armes"></div></div>
+      <div class="col"><div id="roster"></div><div id="info"></div></div>
+    </div>
+    <div id="arenas"></div>
+  </section>
+
+  <section id="tourne" class="screen">
+    <div><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="17" rx="2"/><path d="M3 15a9 9 0 0 0 6 7M3 15l-1 4M3 15l4 1"/></svg>
+    <h2>Tourne ton téléphone</h2><p>brawFaFa se joue à l’horizontale.</p>
+    <button id="force">Mon écran ne tourne pas</button></div>
+  </section>
+
+  <section id="modal" class="screen" role="dialog" aria-modal="true"><div id="card"></div></section>
+</div>
+<script>window.G = {};</script>
+<script src="js/fighters.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/draw.js"></script>
+<script src="js/ult.js"></script>
+<script src="js/stages.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/input.js"></script>
+<script src="js/net.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+:root{color-scheme:light;--ink:#1c1430;--teal:#0f8f94;--deep:#0b5f6b;--coral:#ff5a4e;--sun:#ffd23f;--paper:#fff6e3;--mute:#6b5a62;--t:env(safe-area-inset-top,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px)}
+#probe{position:absolute;visibility:hidden;padding:var(--t) var(--r) var(--b) var(--l)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:var(--teal);color:var(--ink);font:500 16px/1.4 Rubik,system-ui,sans-serif}
+#app{height:100%;position:relative;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#view{position:relative;flex:1;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,h2,h3{font-family:"Bowlby One",Impact,sans-serif;font-weight:400;line-height:1.05;margin:0}
+button{font:800 17px/1.1 Rubik,system-ui,sans-serif;color:var(--ink);background:var(--paper);border:3px solid var(--ink);border-radius:14px;min-height:48px;padding:10px 18px;box-shadow:0 5px 0 var(--ink);cursor:pointer;touch-action:manipulation;transition:transform .08s,box-shadow .08s}
+button:hover{background:#fff}button:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+button:focus-visible{outline:4px solid var(--sun);outline-offset:3px}
+button.main{background:var(--coral);color:#fff;font:400 20px/1.1 "Bowlby One",Impact,sans-serif;text-shadow:0 2px 0 rgba(28,20,48,.55)}button.main:hover{background:#ff6f62}
+.ico{width:48px;padding:0;display:grid;place-items:center;flex:none}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.screen{position:absolute;inset:0;display:none}
+[data-screen=title] #title{display:flex}[data-screen=select] #select{display:flex}#app.modal #modal{display:grid}
+[data-screen=select] #view{visibility:hidden}
+
+/* Accueil */
+#title{align-items:center;padding:4vh max(6vw,20px);pointer-events:none}
+.lead{width:min(440px,100%);pointer-events:auto}
+h1{font-size:clamp(48px,8.2vw,100px);white-space:nowrap;color:var(--paper);letter-spacing:-.01em;transform:rotate(-4deg) translateX(-4px);transform-origin:left;-webkit-text-stroke:clamp(10px,1.5vw,16px) var(--ink);paint-order:stroke fill;filter:drop-shadow(0 8px 0 var(--ink))}
+.lead p{margin:22px 0 18px;font-weight:800;font-size:18px;color:var(--ink);max-width:22em}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px}nav [data-help]:nth-last-child(2):has(+[hidden]){grid-column:1/-1}nav .main{min-height:62px;font-size:19px}.net.main{background:#7a4fe0}.net.main:hover{background:#8c63ee}
+
+/* Sélection : deux étapes, le combattant puis l'arène, sans défilement */
+#select{background:var(--teal);padding:calc(var(--t) + 12px) calc(var(--r) + 16px) calc(var(--b) + 16px) calc(var(--l) + 16px);gap:14px;grid-template:"head slots go" auto "body body body" minmax(0,1fr)/minmax(0,1fr) auto auto;align-items:center}
+[data-screen=select] #select{display:grid}
+#select header{grid-area:head;display:flex;align-items:center;gap:14px}#select h2{color:var(--paper);font-size:clamp(19px,3vw,34px)}
+#slots,#level{grid-area:slots}#go{grid-area:go;min-width:150px}
+#who,#arenas{grid-area:body;align-self:stretch;width:100%;max-width:1280px;margin:0 auto}
+#who{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px}
+[data-step="1"] #arenas,[data-step="1"] #level,[data-step="2"] #who,[data-step="2"] #slots{display:none}
+.stagebox{position:relative;border:3px solid var(--ink);border-radius:20px;overflow:hidden;background:var(--deep)}
+#pv{position:absolute;inset:0;width:100%;height:100%}
+#pvname{position:absolute;left:14px;top:12px;right:14px;color:var(--paper);pointer-events:none}#pvname h3{font-size:clamp(28px,4.4vw,54px);text-shadow:0 4px 0 var(--ink),2px 0 0 var(--ink),-2px 0 0 var(--ink),0 -2px 0 var(--ink)}#pvname p{margin:6px 0 0;display:inline-block;background:var(--ink);padding:3px 10px;border-radius:8px;font-weight:700;font-size:14px}
+.col{display:flex;flex-direction:column;gap:14px;min-height:0}
+#roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;gap:10px;flex:none}
+#roster button{padding:0;height:clamp(52px,9vw,92px);min-height:0;overflow:hidden;box-shadow:0 4px 0 var(--ink);background:var(--c);font:400 30px "Bowlby One",Impact,sans-serif}#roster canvas{width:100%;height:100%;display:block;object-fit:cover}
+#roster button[aria-pressed=true],#arenas button[aria-pressed=true]{outline:5px solid var(--sun)}
+#info{background:var(--paper);border:3px solid var(--ink);border-radius:18px;padding:14px 16px;flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:auto}
+#info p{margin:0;font-weight:700}#info #desc{font-weight:500;color:var(--mute);min-height:2.7em;font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px;font-size:14px;font-weight:700}
+.stats div{display:grid;grid-template-columns:70px 1fr;align-items:center;gap:8px}.stats i{height:10px;border-radius:5px;background:#e9d8bd;overflow:hidden}.stats i::after{content:"";display:block;height:100%;width:var(--v);background:var(--teal);border-radius:5px}
+.liste{display:none}@media(min-width:761px) and (min-height:600px){.liste{display:grid;gap:9px;border-top:2px solid #ead9bd;padding-top:12px}.liste div{display:grid;grid-template-columns:130px 1fr;align-items:center;font-size:15px;font-weight:700}.liste .seq{justify-content:start}}
+.moves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.moves button{display:flex;align-items:center;gap:9px;text-align:left;box-shadow:none;border-width:2px;background:#fff;font-size:15px;padding:6px 9px;min-height:44px}.moves button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.moves svg{flex:none;width:28px;height:28px;padding:5px;background:var(--ink);color:var(--sun);border-radius:8px}.moves [data-k=ult]{background:var(--sun)}.moves [data-k=ult] svg{color:var(--paper);background:var(--coral)}.moves [data-k=ult][aria-pressed=true]{background:var(--coral);color:#fff}
+#arenas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:16px;padding-bottom:4px}
+[data-step="1"] #arenas{display:none}
+#arenas button{position:relative;padding:0;overflow:hidden;min-height:0;box-shadow:0 5px 0 var(--ink);background:var(--deep)}#arenas canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#arenas span{position:absolute;left:8px;bottom:8px;background:var(--ink);color:var(--paper);padding:5px 10px;border-radius:8px;font-size:15px;max-width:calc(100% - 16px)}#arenas button[aria-pressed=true] span{background:var(--sun);color:var(--ink)}
+.seg{display:flex;flex:none;border:3px solid var(--ink);border-radius:14px;overflow:hidden;background:var(--paper)}.seg:empty{display:none}
+.seg button{flex:1 0 auto;border:0;border-radius:0;box-shadow:none;background:none;font-size:15px;padding:8px 14px;min-height:44px;white-space:nowrap}.seg button[aria-pressed=true]{background:var(--ink);color:var(--sun)}.seg button:active{transform:none}.seg button:focus-visible{outline-offset:-5px}
+
+/* Combat : la barre du haut reste au centre, hors des boutons de l'app et de l'encoche */
+#hud,#bpause,#pad,#tip,#coach{display:none}
+[data-screen=fight] #hud{display:flex}[data-screen=fight] #bpause{display:grid}
+#hud{position:absolute;left:50%;top:max(10px,calc(var(--t)*var(--hud,1) + 8px));transform:translateX(calc(-50% - 28px));gap:10px;pointer-events:none}
+.pl{position:relative;display:grid;grid-template-columns:auto auto;align-items:center;gap:0 9px;background:var(--ink);color:var(--paper);border-radius:14px;padding:4px 12px 9px 4px;border:2px solid var(--c)}
+.pl canvas{width:44px;height:44px;border-radius:10px;grid-row:1/3;background:var(--c)}
+.pl strong{font:400 21px/1.1 "Bowlby One",Impact,sans-serif;min-width:62px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pl span{display:flex;gap:4px;align-items:center;font-size:13px;font-weight:800;line-height:1}.pl b{font-weight:700;color:#cfc4f0}.pl i{width:10px;height:10px;border-radius:50%;background:var(--c)}.pl i.off{background:none;box-shadow:inset 0 0 0 2px #6b6184}
+.pl u{position:absolute;left:5px;right:5px;bottom:3px;height:4px;border-radius:2px;background:#4a4166;overflow:hidden}.pl u::after{content:"";position:absolute;inset:0;background:var(--sun);transform-origin:left;transform:scaleX(var(--u,0))}
+.pl.plein u::after{background:#fff;box-shadow:0 0 0 9px #fff}.pl.out{opacity:.45}.pl.hurt{animation:sh .2s}@keyframes sh{30%{transform:translate(4px,3px)}60%{transform:translate(-4px,-2px)}}
+#bpause{position:absolute;left:50%;top:max(10px,calc(var(--t)*var(--hud,1) + 8px));transform:translateX(calc(var(--hw,150px) - 20px));border-radius:13px}
+#big{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font:400 clamp(56px,13vw,150px)/1 "Bowlby One",Impact,sans-serif;color:var(--paper);text-shadow:0 7px 0 var(--ink),4px 0 0 var(--ink),-4px 0 0 var(--ink),0 -4px 0 var(--ink),3px 3px 0 var(--ink),-3px 3px 0 var(--ink),3px -3px 0 var(--ink),-3px -3px 0 var(--ink);text-align:center}
+#big.pop{animation:pop .4s cubic-bezier(.2,1.6,.4,1)}@keyframes pop{0%{transform:scale(1.9)}100%{transform:scale(1)}}
+[data-screen=fight] #tip:not(:empty),[data-screen=fight] #coach:not(:empty){display:block}
+#tip,#coach{position:absolute;left:50%;bottom:calc(var(--b)*var(--lb,1) + 12px);transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:7px 14px;border-radius:12px;font-size:14px;font-weight:700;width:max-content;max-width:min(94%,var(--mid,94%));text-align:center;pointer-events:none}
+#coach b{display:block;color:var(--sun);margin-bottom:5px}.seq{display:inline-flex;flex-wrap:wrap;gap:5px;justify-content:center;align-items:center}.seq kbd{font-size:13px;color:var(--ink);padding:1px 7px}.seq kbd.ok{background:var(--sun)}
+
+/* Manette tactile : six boutons sur deux rangées, jamais superposés */
+.touch[data-screen=fight] #pad{display:block;position:relative;touch-action:none;height:calc(clamp(210px,31vh,290px) + var(--b));background:var(--deep);border-top:4px solid var(--ink)}
+.touch[data-screen=fight]{--lb:0}
+#stick{position:absolute;left:0;top:0;bottom:var(--b);width:44%}
+#stick::before,#stick i{content:"";position:absolute;border-radius:50%;left:var(--sx,50%);top:var(--sy,50%);transform:translate(-50%,-50%);border:4px solid var(--ink)}
+#stick::before{width:132px;height:132px;background:var(--teal)}#stick i{width:62px;height:62px;background:var(--sun);margin:var(--ky,0) 0 0 var(--kx,0);box-shadow:inset 0 -7px 0 rgba(28,20,48,.18)}
+#btns{--d:min(16.4vw,72px);--g:9px;position:absolute;right:max(10px,calc(var(--r) + 4px));top:calc((100% - var(--b))/2);transform:translateY(-50%);width:calc(var(--d)*3 + var(--g)*2);height:calc(var(--d)*2 + var(--g) + 4px)}
+#btns b{position:absolute;width:var(--d);height:var(--d);border-radius:50%;border:3px solid var(--ink);display:grid;place-content:center;justify-items:center;font:800 12px/1.05 Rubik,sans-serif;letter-spacing:-.02em;background:var(--paper);box-shadow:0 4px 0 var(--ink)}
+#btns svg{width:21px;height:21px}
+.cine #btns,.cine #stick,.cine #coach,.cine #tip,.cine #hud,.cine #bpause{opacity:0!important}#btns b.on{transform:translateY(3px);box-shadow:0 1px 0 var(--ink);filter:brightness(.86)}
+#btns [data-b=dodge]{left:0;top:0;background:#8fe3d4}#btns [data-b=heavy]{left:calc(var(--d) + var(--g));top:0;background:var(--coral);color:#fff}#btns [data-b=ult]{right:0;top:0;color:#fff;background:conic-gradient(#e8447f calc(var(--u,0)*100%),#4a4166 0)}
+#btns [data-b=swap]{left:0;bottom:0;background:#cfc4f0}#btns [data-b=light]{left:calc(var(--d) + var(--g));bottom:0}#btns [data-b=jump]{right:0;bottom:0;background:var(--sun)}
+#btns .plein{animation:glow .7s infinite alternate}@keyframes glow{to{box-shadow:0 0 0 6px var(--sun),0 4px 0 6px var(--ink)}}
+@media(orientation:landscape){
+ #app{--hud:0}.touch{--mid:calc(100vw - var(--l) - var(--r) - 480px)}
+ .touch[data-screen=fight] #pad{position:absolute;inset:auto 0 0 0;height:74%;background:none;border:0;pointer-events:none}
+ #stick,#btns{pointer-events:auto}#stick{width:44%;bottom:0}#stick::before{background:rgba(255,246,227,.3);border-color:rgba(28,20,48,.6)}
+ .touch:not([data-held="1"]) #stick{--sx:calc(var(--l) + 84px);--sy:calc(100% - var(--b) - 84px)}
+ #btns{--d:clamp(58px,17.5vh,76px);--g:10px;top:auto;bottom:calc(var(--b) + 10px);transform:none;opacity:.94}
+}
+
+#hud .geant{align-self:center;display:grid;justify-items:center;gap:3px;background:var(--ink);color:var(--paper);border-radius:12px;padding:5px 12px 7px;font-size:13px;font-weight:800;line-height:1.15;min-width:112px;white-space:nowrap}
+.geant u{display:block;position:relative;width:100%;height:8px;border-radius:4px;background:#4a4166;overflow:hidden}.geant u::after{content:"";position:absolute;inset:0;background:var(--coral);transform-origin:left;transform:scaleX(var(--g,0));transition:transform .25s}.geant.eveil{background:var(--coral)}.geant.eveil u::after{background:#fff}
+#pvname .tr{display:none}#armes button{min-width:0;letter-spacing:-.01em}#armes{position:absolute;left:10px;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#armes button{display:flex;align-items:center;justify-content:center;gap:4px;padding:3px 6px;min-height:46px;font-size:14px;line-height:1.05;box-shadow:0 3px 0 var(--ink);border-radius:12px}#armes button[aria-pressed=true]{background:var(--sun)}#armes canvas{width:38px;height:38px;flex:none}
+/* Téléphone tenu à la verticale */
+@media(orientation:portrait){.touch #tourne{display:grid}}
+#tourne{z-index:9;place-items:center;background:var(--teal);color:var(--paper);text-align:center;padding:24px}#tourne svg{width:104px;height:104px;stroke-width:1.5;color:var(--sun);animation:tour 2.4s infinite}@keyframes tour{0%,25%{transform:rotate(0)}55%,100%{transform:rotate(90deg)}}#tourne h2{font-size:32px;margin:14px 0 8px}#tourne p{margin:0 0 24px;font-weight:700}
+#horiz{position:fixed;z-index:20;border:0;left:0;top:0;width:100%;height:100%}@media(orientation:portrait){#horiz{width:100vh;width:100dvh;height:100vw;transform-origin:0 0;transform:rotate(90deg) translateY(-100%)}}
+
+#fcode{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:18px}#fcode label{flex:1 0 100%;font-weight:700}#code{flex:1 1 150px;width:0;min-height:48px;border:3px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink);font:800 24px Rubik,sans-serif;letter-spacing:.18em;text-align:center;text-transform:uppercase}#code::placeholder{color:#a99fbd}#fcode button{flex:1 1 130px;min-height:48px}
+.code{font:400 clamp(44px,11vw,76px)/1.1 "Bowlby One",Impact,sans-serif;letter-spacing:.12em;text-align:center;background:var(--sun);border:4px solid var(--ink);border-radius:16px;padding:6px 0 10px;margin-bottom:14px;user-select:all;-webkit-user-select:all}.err{background:#ffd9d6;border:3px solid var(--coral);border-radius:12px;padding:8px 12px;font-weight:700}
+
+/* Fenêtres */
+#modal{place-items:center;background:rgba(11,60,72,.8);padding:calc(var(--t) + 12px) calc(var(--r) + 14px) calc(var(--b) + 14px) calc(var(--l) + 14px);overflow:auto;z-index:5}
+#card{background:var(--paper);border:4px solid var(--ink);border-radius:22px;padding:22px;width:min(620px,100%);box-shadow:0 9px 0 var(--ink);margin:auto}
+#card h2{font-size:clamp(26px,5vw,42px);margin-bottom:12px}#card p{margin:0 0 12px}.acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}.acts button{flex:1 1 150px}
+#card canvas{width:100%;height:190px;display:block;border:3px solid var(--ink);border-radius:16px;margin-bottom:14px}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;padding:7px 8px 7px 0;border-bottom:2px solid #ead9bd;vertical-align:top}th{font-weight:800}
+kbd{font:800 14px Rubik,sans-serif;background:#fff;border:2px solid var(--ink);border-radius:6px;padding:0 6px;display:inline-block}
+#card h3{margin:20px 0 8px;font-size:19px}#card ul{margin:12px 0 0;padding-left:20px}#card li{margin-bottom:5px}
+
+@media(max-width:760px) and (orientation:portrait){
+ #select{grid-template:"head" auto "slots" auto "body" minmax(0,1fr) "go" auto/minmax(0,1fr)}#who{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(130px,1fr) auto}#arenas{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-height:500px){
+ .code{font-size:46px;margin-bottom:8px;padding:2px 0 5px}#fcode{margin-top:10px}#fcode label{flex:0 1 auto;font-size:14px}#card p{margin-bottom:8px;font-size:15px}.err{padding:5px 10px}
+ #armes{gap:6px;left:7px;right:7px;bottom:8px}#armes button{min-height:44px;font-size:12.5px;padding:2px;gap:2px;border-radius:10px}#armes canvas{width:24px;height:24px}#hud .geant{min-width:92px;padding:3px 9px 6px;font-size:12px}.geant u{height:6px}
+ #title{padding:calc(max(var(--t),8px)) calc(var(--r) + 14px) calc(var(--b) + 6px) calc(var(--l) + 16px)}.lead{width:min(47%,400px)}h1{font-size:min(15vh,6.6vw,58px);-webkit-text-stroke-width:9px;margin-top:2px}.lead p{display:none}nav{gap:8px 10px;margin-top:12px}nav button,nav .main{min-height:44px;padding:4px 6px;font-size:14px}nav .main{font-size:15px}
+ #select{gap:10px;padding-top:calc(var(--t) + 5px);padding-bottom:calc(var(--b) + 7px)}#select .ico,#go{min-height:44px}#go{font-size:16px;padding:6px 14px;min-width:120px}.stats{display:none}#info>p:first-child:not(#desc){display:none}#pvname p{display:none;font-size:13px}#pvname .tr{display:inline-block}#info{padding:9px 11px;gap:7px;justify-content:center}#info #desc{font-size:14px;line-height:1.25;min-height:2.5em}.moves{gap:7px}.moves button{font-size:14px;line-height:1.05;min-height:42px;padding:3px 8px}.moves svg{width:25px;height:25px}.col{gap:10px}#who{gap:13px}#roster{gap:8px}#roster button{height:min(15vh,58px);border-radius:11px}#arenas{gap:10px}#arenas span{font-size:13px;padding:3px 8px;left:5px;bottom:5px}
+ .pl{padding:3px 10px 8px 3px}.pl canvas{width:32px;height:32px}.pl strong{font-size:16px;min-width:50px}.pl span{font-size:12px}.pl i{width:8px;height:8px}.four{gap:5px!important}.four .pl{padding-right:7px;gap:0 6px}.four .pl strong{min-width:44px;font-size:14px}.four .pl b{display:none}.four .pl span{font-size:0}#bpause{min-height:44px;width:44px}
+ #card{padding:12px 16px;position:relative}#card h2{font-size:25px;margin-bottom:8px;padding-right:36%;min-height:42px;display:flex;align-items:center}#card canvas{position:absolute;right:14px;top:9px;width:33%;height:42px;margin:0;border-radius:10px}#card table{font-size:14px;margin:8px 0 0}#card :is(td,th){padding-top:3px;padding-bottom:3px}.acts{margin-top:10px;gap:8px}.acts button{min-height:44px;font-size:14px;padding:4px 8px;flex:1 1 120px}
+}
+@media(max-width:760px) and (max-height:500px){#armes canvas{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

@@ -1,0 +1,385 @@
+// Écrans, boucle de jeu, caméra et effets.
+{
+const $ = i => document.getElementById(i), app = $('app'), view = $('view'), cv = $('cv'), ctx = cv.getContext('2d', { alpha: false });
+const R = Math.random, { clamp, lerp, chars, stages } = G, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SLOT = ['#ff3d6e', '#2aa8ff', '#ffb800', '#31c46c'], LV = ['Facile', 'Normal', 'Difficile'];
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('fracas.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('fracas.' + k, JSON.stringify(v)); } catch {} } };
+const cfg = { mode: 'duel', ch: [0, -1], ar: [0, 0], stage: 0, lv: 1, snd: { s: 1, m: 1 }, ...store.get('cfg', {}) };
+const save = () => store.set('cfg', { ch: cfg.ch, ar: cfg.ar, stage: cfg.stage, lv: cfg.lv, snd: cfg.snd });
+G.now = 0; G.sound(cfg.snd);
+const VERSION = 1; let net = null; // partie en ligne en cours
+let w = null, screen = 'title', paused = 0, intro = 0, acc = 0, last = 0, cam = { x: 0, y: -120, z: .6 }, shake = 0, flash = 0, fx = [], serie = null, slow = 0, ended = 0, tipT = 0;
+
+// --- Taille du canevas
+let annonce = null, vw = 1, vh = 1, dpr = 1, cap = 2, lent = 0;
+const fit = (c, el = c) => { const r = el.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, cap), W = Math.max(1, Math.round(r.width * d)), H = Math.max(1, Math.round(r.height * d)); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } return d; };
+let ins = { t: 0, r: 0, b: 0, l: 0 };
+const size = () => { const s = getComputedStyle($('probe')); ins = { t: parseFloat(s.paddingTop) || 0, r: parseFloat(s.paddingRight) || 0, b: parseFloat(s.paddingBottom) || 0, l: parseFloat(s.paddingLeft) || 0 }; dpr = fit(cv, view); vw = cv.width; vh = cv.height; };
+const ro = new ResizeObserver(size); ro.observe(view); size();
+
+// --- Portraits et combattants de démonstration
+const mock = (ch, o) => ({ ch, k: ch.armes[o?.wi || 0], i: 0, x: 0, y: 0, vx: 0, vy: 0, face: 1, gr: 1, st: 'free', t: 0, a: null, inv: 0, charge: 0, dmg: 0, stun: 0, ...o });
+function portrait(c, ch) {
+  const x = c.getContext('2d'), n = c.width; x.fillStyle = ch.col; x.fillRect(0, 0, n, n); x.fillStyle = 'rgba(255,255,255,.28)'; x.beginPath(); x.arc(n * .5, n * .5, n * .4, 0, 7); x.fill();
+  x.save(); x.translate(n * .47, n * 1.32); x.scale(n / 74, n / 74); G.fighter(x, mock(ch), { snap: 1, s: 1 / ch.taille }); x.restore();
+}
+const faces = chars.map(ch => { const c = document.createElement('canvas'); c.width = c.height = 144; portrait(c, ch); return c; });
+const faceTag = i => { const c = document.createElement('canvas'); c.width = c.height = 144; c.getContext('2d').drawImage(faces[i], 0, 0); return c; };
+function demo(f, list, gap = 80) {
+  if (f.st === 'free') { if (++f.t > (f.wait ?? gap)) { f.n = ((f.n ?? -1) + 1) % list.length; f.a = f.k.m[f.force || list[f.n]]; f.force = 0; f.st = 'attack'; f.t = 0; f.wait = gap; } }
+  else if (++f.t > f.a.su + Math.min(f.a.ac, 40) + f.a.re) { f.st = 'free'; f.a = null; f.t = 0; }
+}
+
+// --- Navigation
+const show = s => { screen = app.dataset.screen = s; G.fighting = s === 'fight'; if (s !== 'fight') { $('big').textContent = ''; $('tip').textContent = ''; } };
+const modal = html => { app.classList.toggle('modal', !!html); $('card').innerHTML = html || ''; $('modal').scrollTop = 0; $('card').querySelector('button.main')?.focus({ preventScroll: true }); };
+addEventListener('click', e => { if (e.target.closest('button')) G.sfx('ui'); });
+addEventListener('pointerdown', () => { try { window.focus(); } catch {} });
+
+const poster = [mock(chars[1], { x: -118, i: 1, wait: 150 }), mock(chars[4], { x: 128, i: 2, wi: 1, face: -1, wait: 230 }), mock(chars[0], { x: 0, i: 3, wait: 60 })];
+document.querySelector('nav').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.mode === 'net') enLigne(); else if (b.dataset.mode) { cfg.mode = b.dataset.mode; openSelect(); } else if ('full' in b.dataset) { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } else help();
+};
+const arrow = d => `<svg viewBox="0 0 24 24"><path d="${d === 'u' ? 'M13 2L5 14h6l-1 8 9-13h-7z' : d === 'n' ? 'M12 9a3 3 0 1 0 .01 0' : d === 's' ? 'M3 12h17M14 5l7 7-7 7' : 'M12 3v17M5 14l7 7 7-7'}"/></svg>`;
+let slot = 0, step = 1, mv = 'ult'; const pvf = mock(chars[0]);
+if (document.fullscreenEnabled) document.querySelector('[data-full]').hidden = false;
+function openSelect() { slot = 0; step = 1; show('select'); drawSelect(); }
+const second = () => cfg.mode === 'duel' || cfg.mode === 'deux' || cfg.mode === 'train', two = () => cfg.mode === 'deux';
+function seg(el, names, cur, cb) { el.innerHTML = names.map((n, i) => `<button aria-pressed="${i === cur}">${n}</button>`).join(''); [...el.children].forEach((b, i) => b.onclick = () => cb(i)); }
+const ros = $('roster');
+chars.forEach((ch, i) => { const b = document.createElement('button'); b.style.setProperty('--c', ch.col); b.setAttribute('aria-label', ch.nom); b.append(faceTag(i)); b.onclick = () => { if (cfg.ch[slot] !== i) cfg.ar[slot] = 0; cfg.ch[slot] = i; save(); drawSelect(); }; ros.append(b); });
+{ const b = document.createElement('button'); b.textContent = '?'; b.style.setProperty('--c', '#fff6e3'); b.setAttribute('aria-label', 'Adversaire au hasard'); b.onclick = () => { cfg.ch[1] = -1; save(); drawSelect(); }; ros.append(b); }
+stages.forEach((s, i) => { const b = document.createElement('button'), c = document.createElement('canvas'), n = document.createElement('span'); c.width = 600; c.height = 340; n.textContent = s.nom; b.append(c, n); b.onclick = () => { cfg.stage = i; save(); drawSelect(); }; $('arenas').append(b); });
+let thumbs = 0;
+function thumbNext() { if (thumbs < stages.length && screen === 'select' && step === 2) { G.thumb($('arenas').children[thumbs].firstChild, stages[thumbs]); thumbs++; requestAnimationFrame(thumbNext); } }
+function drawSelect() {
+  const serial = cfg.mode === 'serie', last = step === 2 || serial; $('select').dataset.step = step;
+  if (two() && cfg.ch[1] < 0) cfg.ch[1] = (cfg.ch[0] + 1) % 6;
+  const i = cfg.ch[slot], ch = chars[i];
+  $('go').textContent = net ? step === 2 || !net.hote ? 'Prêt' : 'Suivant' : last ? 'Combattre' : 'Suivant'; $('select').querySelector('h2').textContent = step === 2 ? 'Choisis l’arène' : { duel: 'Duel', serie: 'Série', melee: 'Mêlée à quatre', deux: 'Deux joueurs', train: 'Entraînement', net: net && 'Partie ' + net.code }[cfg.mode];
+  $('slots').innerHTML = $('level').innerHTML = '';
+  if (second()) seg($('slots'), two() ? ['Joueur 1', 'Joueur 2'] : ['Toi', cfg.mode === 'train' ? 'Mannequin' : 'Adversaire'], slot, k => { slot = k; drawSelect(); });
+  const lev = el => seg(el, LV, cfg.lv, k => { cfg.lv = k; save(); drawSelect(); });
+  if (serial) lev($('slots')); else if (!two() && cfg.mode !== 'train' && !net) lev($('level'));
+  if (step === 2) { [...$('arenas').children].forEach((b, k) => b.setAttribute('aria-pressed', k === cfg.stage)); requestAnimationFrame(thumbNext); return; }
+  [...ros.children].forEach((b, k) => b.setAttribute('aria-pressed', k === (i < 0 ? 6 : i))); ros.lastChild.style.display = slot === 1 && !two() ? '' : 'none';
+  $('armes').innerHTML = '';
+  if (!ch) { $('pvname').innerHTML = '<h3>Au hasard</h3>'; $('info').innerHTML = '<p></p><p id="desc">L’adversaire sera tiré au sort à chaque combat. Touche un visage pour en choisir un.</p>'; return; }
+  if (pvU && pvU.F[0].ch !== ch) pvU = null;
+  const kit = ch.armes[cfg.ar[slot] %= 3];
+  if (pvf.k !== kit) { if (pvf.ch !== ch) pvf.rb = null; pvU = null; Object.assign(pvf, mock(ch, { wi: cfg.ar[slot] }), { wait: 30, n: 0 }); mv = 'nS'; }
+  ch.armes.forEach((a, k) => { const b = document.createElement('button'), i = document.createElement('canvas'), n = document.createElement('span'); i.width = i.height = 96; const x = i.getContext('2d'); x.translate(48, 48); G.iconeArme(x, ch, a.type, .92); n.textContent = a.type === 'canon' ? 'Canon' : { gants: 'Gants', lance: ch.id === 'isae' ? 'Trident' : 'Lance', marteau: ch.id === 'tok' ? 'Clé' : 'Marteau', arc: 'Arc', orbe: 'Orbe', chaine: 'Chaîne', hache: 'Hache', faux: 'Faux', dagues: 'Dagues', eventails: 'Éventails', bouclier: 'Bouclier' }[a.type]; b.append(i, n); b.setAttribute('aria-pressed', a === kit); b.onclick = () => { cfg.ar[slot] = k; save(); drawSelect(); }; $('armes').append(b); });
+  $('pvname').innerHTML = `<h3>${ch.nom}</h3><p>${ch.titre}</p><p class="tr">${kit.trait}</p>`;
+  $('info').innerHTML = `<p>${kit.nom} : ${kit.trait.toLowerCase()}.</p><div class="stats">${Object.entries(G.stats(ch, kit)).map(([k, v]) => `<div>${k}<i style="--v:${v * 10}%"></i></div>`).join('')}</div><div class="moves">` +
+    [['nS', 'n'], ['sS', 's'], ['dS', 'd'], ['ult', 'u']].map(([k, d]) => `<button data-k="${k}" aria-pressed="${k === mv}">${arrow(d)}<span>${(kit.m[k] || ch.ult).nom}</span></button>`).join('') + `</div><p id="desc"></p><div class="liste"><p>Combos</p>${kit.combos.map(c => `<div>${c.nom}${notes(c.seq)}</div>`).join('')}</div>`;
+  $('desc').textContent = (kit.m[mv] || ch.ult).txt;
+}
+$('info').onclick = e => { const b = e.target.closest('button'); if (!b) return; mv = b.dataset.k; drawSelect(); if (mv === 'ult') ultDemo(); else { pvU = null; Object.assign(pvf, { st: 'free', a: null, t: 0, wait: 2, force: mv }); } };
+$('back').onclick = () => { if (step === 2) { step = 1; drawSelect(); } else if (net) quitterNet(); else show('title'); };
+$('go').onclick = () => { if (net && (step === 2 || !net.hote)) return pret(); if (step === 1 && cfg.mode !== 'serie') { step = 2; drawSelect(); return; } serie = cfg.mode === 'serie' ? { n: 0, foes: chars.map((_, i) => i).filter(i => i !== cfg.ch[0]).sort(() => R() - .5) } : null; begin(); };
+// Démonstration de l'ultime dans l'aperçu : un vrai mini-combat contre un mannequin.
+let pvU = null;
+function ultDemo() { pvU = G.world(stages[cfg.stage], [{ ch: pvf.ch, wi: cfg.ar[slot] }, { ch: chars[(chars.indexOf(pvf.ch) + 3) % 6] }], { train: 1 }); pvU.F[0].x = -150; pvU.F[1].x = 60; pvU.F[0].ult = 100; pvU.n = 0; }
+
+// --- Mise en place d'un combat
+const moi = () => w.F[net ? net.i : 0];
+const rand = not => { let k; do k = R() * 6 | 0; while (not.includes(k)); return k; };
+function begin(en) {
+  modal(''); app.classList.remove('cine'); hud.c = false; const me = cfg.ch[0], J = [{ ch: chars[me], wi: cfg.ar[0], hum: 1, nom: cfg.mode === 'deux' ? 'J1' : 'Toi' }], bot = (k, lv, o) => ({ ch: chars[k], wi: R() * 3 | 0, ai: { lv }, nom: 'Ordi', ...o });
+  let st = stages[cfg.stage];
+  if (en) { st = stages[en.st]; J.length = 0; en.c.forEach(([k, a], i) => J.push({ ch: chars[k], wi: a, nom: i === net.i ? 'Toi' : 'Adversaire', hum: i === net.i ? 1 : 0 })); }
+  else if (cfg.mode === 'duel') J.push(bot(cfg.ch[1] < 0 ? rand([me]) : cfg.ch[1], cfg.lv, cfg.ch[1] < 0 ? {} : { wi: cfg.ar[1] }));
+  else if (cfg.mode === 'deux') J.push({ ch: chars[cfg.ch[1]], wi: cfg.ar[1], hum: 1, nom: 'J2' });
+  else if (cfg.mode === 'train') J.push({ ch: chars[cfg.ch[1] < 0 ? rand([me]) : cfg.ch[1]], nom: 'Mannequin' });
+  else if (cfg.mode === 'melee') { const u = [me]; for (let i = 0; i < 3; i++) { const k = rand(u); u.push(k); J.push(bot(k, cfg.lv)); } }
+  else {
+    const n = serie.n, lv = clamp(cfg.lv - 1 + (n > 1 ? 1 : 0) + (n > 3 && cfg.lv ? 1 : 0), 0, 2); st = stages[(n + (serie.dep ??= R() * 6 | 0)) % 6];
+    J.push(bot(serie.foes[n], lv, { stocks: n === 4 ? 2 : 3, team: 1 })); if (n === 4) J.push(bot(serie.foes[0], lv, { stocks: 2, team: 1 }));
+  }
+  w = G.world(st, J, en ? { rs: en.rs } : cfg.mode === 'train' ? { train: 1 } : {}); G.scenery(st);
+  w.F.forEach((f, i) => { f.dup = w.F.slice(0, i).some(o => o.ch === f.ch); });
+  annonce = null; fx = []; intro = cfg.mode === 'train' ? 1 : 150; paused = ended = slow = 0; shake = flash = 0; cam = { x: 0, y: -150, z: vw / 1700 }; G.resetPad(); show('fight'); size();
+  $('hud').className = J.length > 2 ? 'four' : ''; $('coach').textContent = '';
+  $('hud').innerHTML = w.F.map((f, i) => `<div class="pl" style="--c:${SLOT[i]}"><strong></strong><span></span><u></u></div>`).join('');
+  const gb = document.createElement('div'); gb.className = 'geant'; gb.innerHTML = '<span></span><u></u>'; const el = [...$('hud').children]; el[(el.length >> 1) - 1].after(gb); hud.g = gb; hud.s = '';
+  w.F.forEach((f, i) => { f.el = el[i]; f.el.prepend(faceTag(chars.indexOf(f.ch))); f.seen = ''; });
+  if (w.train) { tipT = 0; $('tip').textContent = ''; } else { $('tip').textContent = app.classList.contains('touch') ? 'Casse le sol avec tes Spé pour réveiller le géant de l’arène' : cfg.mode === 'deux' ? 'J1 : ZQSD (WASD) + F, G, H, R, T · J2 : flèches + K, L, M, O, P' : 'Flèches ou ZQSD · Attaque J · Spé K · Esquive L · Ultime I · Arme U. Casse le sol pour réveiller le géant !'; tipT = 480; }
+}
+const offY = () => (vh > vw ? ins.t * .5 : 0) * dpr;
+// Écriture d'un combo sous forme de touches
+const TOUCHES = { n1: 'Attaque', n2: 'Attaque', n3: 'Attaque', sL: '→ Attaque', sL2: '→ Attaque', dL: '↓ Attaque', nA: 'Attaque', sA: '→ Attaque', dA: '↓ Attaque', nH: 'Spé', dH: 'Spé', rec: 'Spé', gp: '↓ Spé', dash: '→ Esquive + Attaque' };
+const AIR = ['nA', 'sA', 'dA', 'rec', 'gp'], notes = (seq, n = 0) => `<span class="seq">${seq.map((k, i) => `${AIR.includes(k) && !AIR.includes(seq[i - 1]) ? `<kbd class="${i < n ? 'ok' : ''}">Saut</kbd>` : ''}<kbd class="${i < n ? 'ok' : ''}">${TOUCHES[k]}</kbd>`).join('')}</span>`;
+function coach() {
+  const f = w.F[0], L = f.k.combos; if (w.vu > 0) { w.vu--; if ($('coach').dataset.k !== 'ok') { $('coach').dataset.k = 'ok'; $('coach').innerHTML = '<b>Réussi !</b>'; } return; }
+  const c = L.find(c => !w.fait?.[c.nom]); if (!c) { if ($('coach').dataset.k !== 'fin' + f.wi) { $('coach').dataset.k = 'fin' + f.wi; $('coach').innerHTML = `<b>Combos de cette arme réussis</b>Change d’arme, ou lance ton ultime : ${f.ch.ult.nom}`; } return; }
+  let n = 0; if (w.F[1].stun > 0 || w.F[1].comboT > 0) for (let i = 1; i <= c.seq.length; i++) if (f.hist.slice(-i).join() === c.seq.slice(0, i).join()) n = i;
+  const k = c.nom + n; if ($('coach').dataset.k !== k) { $('coach').dataset.k = k; $('coach').innerHTML = `<b>Combo ${L.indexOf(c) + 1} sur 4 : ${c.nom}</b>${notes(c.seq, n)}`; }
+}
+const col = d => { const S = [[0, [255, 255, 255]], [45, [255, 224, 90]], [90, [255, 138, 40]], [140, [255, 58, 58]], [220, [150, 20, 60]]]; let i = 0; while (i < 3 && d > S[i + 1][0]) i++; const t = clamp((d - S[i][0]) / (S[i + 1][0] - S[i][0]), 0, 1); return `rgb(${S[i][1].map((v, k) => lerp(v, S[i + 1][1][k], t) | 0)})`; };
+function hud() {
+  const hw = $('hud').offsetWidth; if (hw !== hud.w) { hud.w = hw; $('view').style.setProperty('--hw', hw / 2 + 'px'); }
+  { const s = Math.max(0, Math.ceil((w.limit - w.t) / 60)), t = (w.G ? 'Réveil !' : G.geants[w.stage.id]) + (w.train ? '' : ` ${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`), g = w.G ? 1 : w.colere / 100; if (t + g !== hud.s) { hud.s = t + g; hud.g.firstChild.textContent = t; hud.g.style.setProperty('--g', g); hud.g.classList.toggle('eveil', !!w.G); } }
+  for (const f of w.F) {
+    const u = Math.round(f.ult); if (u !== f.vu) { f.vu = u; f.el.style.setProperty('--u', u / 100); f.el.classList.toggle('plein', u >= 100); if (f === moi()) { const b = $('btns').querySelector('[data-b=ult]'); b.style.setProperty('--u', u / 100); b.classList.toggle('plein', u >= 100); if (u >= 100 && !w.train) G.sfx('pret'); } }
+    const k = Math.round(f.dmg) + '|' + f.stocks + '|' + f.wi; if (k === f.seen) continue;
+    const up = +f.seen.split('|')[0] < f.dmg; f.seen = k; const s = f.el.querySelector('strong'); s.textContent = f.stocks > 0 ? Math.round(f.dmg) + '\u00a0%' : 'K.O.'; s.style.color = col(f.dmg);
+    f.el.querySelector('span').innerHTML = `${f.nom}${w.train ? '' : [0, 1, 2].map(i => `<i class="${i < f.stocks ? '' : 'off'}"></i>`).join('')}`; f.el.classList.toggle('out', f.stocks <= 0);
+    if (up) { f.el.classList.remove('hurt'); void f.el.offsetWidth; f.el.classList.add('hurt'); }
+  }
+}
+const big = t => { const b = $('big'); if (b.textContent === t) return; b.textContent = t; b.classList.remove('pop'); void b.offsetWidth; if (t) b.classList.add('pop'); };
+
+// --- Effets
+const add = o => { if (fx.length < 260) fx.push({ t: 0, life: 20, vx: 0, vy: 0, g: 0, ...o }); };
+const puffs = (x, y, n, c, s = 1) => { for (let i = 0; i < n; i++) add({ k: 'puff', x: x + (R() - .5) * 30 * s, y: y + (R() - .5) * 10, vx: (R() - .5) * 6 * s, vy: -R() * 2, r: (7 + R() * 9) * s, c, life: 16 + R() * 12 }); };
+const boom = (x, y, r) => { add({ k: 'ball', x, y, r, life: 20 }); add({ k: 'ring', x, y, r: r * 1.5, c: '#fff', life: 16 }); puffs(x, y, 10, '#5b4a5e', 1.8); shake = Math.max(shake, 12); G.sfx('boom'); };
+function events() {
+  for (const e of w.ev) {
+    if (e.k === 'hit') {
+      const p = clamp(e.v / 26, .15, 1.2), c = e.by.ch.fx; G.sfx('hit', e.v); shake = Math.max(shake, e.v * .5);
+      add({ k: 'star', x: e.x, y: e.y, r: 34 + p * 62, c, a: R() * 6, life: 9 + p * 6 });
+      for (let i = 0; i < 5 + p * 10; i++) { const a = -e.ang + (R() - .5) * 1.5, v = (5 + R() * 13) * (.5 + p); add({ k: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * v * e.dir, vy: Math.sin(a) * v, c: i % 3 ? c : '#fff', r: 3 + p * 3, life: 11 + R() * 10 }); }
+      if (e.v > 17) add({ k: 'ring', x: e.x, y: e.y, r: 90 + e.v * 3, c: '#fff', life: 16 });
+      if (e.combo > 2 && !fx.some(q => q.nom && q.by === e.by)) { const o = fx.find(q => q.k === 'txt' && q.by === e.by); const s = e.combo + ' coups'; if (o) { o.s = s; o.t = 0; } else add({ k: 'txt', by: e.by, s, life: 55, c: SLOT[e.by.i] }); }
+      if (e.f.hum || e.by.hum) try { if (e.v > 15) navigator.vibrate?.(24); } catch {}
+    } else if (e.k === 'nom') { fx = fx.filter(q => q.k !== 'txt' || q.by !== e.by); add({ k: 'txt', by: e.by, s: e.c.nom + ' !', life: 75, c: '#fff', nom: 1 }); add({ k: 'ring', x: e.f.x, y: e.f.y - 44, r: 150, c: e.by.ch.fx, life: 18 }); G.sfx('nom'); if (w.train && e.by.hum) { w.fait = { ...w.fait, [e.c.nom]: 1 }; w.vu = 90; } }
+    else if (e.k === 'casse') { G.sfx('casse'); shake = Math.max(shake, 15); add({ k: 'bloc', s: e.s, x0: e.x, dx: (R() - .5) * 2, a: (R() - .5) * .03, life: 58 }); puffs(e.x, e.y, 12, '#fff', 2); for (let i = 0; i < 12; i++) add({ k: 'spark', x: e.x + (R() - .5) * e.l, y: e.y, vx: (R() - .5) * 14, vy: -6 - R() * 12, c: '#fff1d6', r: 8, life: 22 }); }
+    else if (e.k === 'fissure') { G.sfx('fissure'); puffs(e.x, e.y, 4, '#fff1d6'); }
+    else if (e.k === 'arme') { G.sfx('arme'); fx = fx.filter(q => q.k !== 'bulle' || q.f !== e.f); add({ k: 'bulle', f: e.f, life: 46 }); }
+    else if (e.k === 'relais') { const o = fx.find(q => q.k === 'txt' && q.by === e.f); if (!o) add({ k: 'txt', by: e.f, s: 'Relais !', life: 40 }); }
+    else if (e.k === 'geant') { G.sfx('geant'); shake = 18; annonce = { t: 0, nom: G.geants[e.id], pour: e.f, c: SLOT[e.f.i] }; }
+    else if (e.k === 'frappe') { shake = 22; G.sfx('boom'); puffs(e.x, 0, 16, '#fff', 2.6); add({ k: 'ring', x: e.x, y: -6, r: e.r * 2, sq: .3, c: '#fff', life: 18 }); }
+    else if (e.k === 'ult') { G.sfx('ult'); flash = .8; shake = 8; }
+    else if (e.k === 'foudre') { flash = 1.6; shake = 34; G.sfx('ko'); } else if (e.k === 'zap') { G.sfx('zap'); shake = 6; } else if (e.k === 'taille') { G.sfx('zap'); shake = 7; } else if (e.k === 'croc') { shake = 28; flash = .9; G.sfx('ko'); }
+    else if (e.k === 'swing') { if (e.a.sig) add({ k: 'glint', f: e.f, life: 14 }); }
+    else if (e.k === 'strike') G.sfx(e.a.sig ? 'sig' : 'swing');
+    else if (e.k === 'jump') { G.sfx('jump'); if (e.air) add({ k: 'ring', x: e.f.x, y: e.f.y, r: 42, sq: .3, c: '#fff', life: 14 }); else puffs(e.f.x, e.f.y, 4, '#fff'); }
+    else if (e.k === 'land') { e.f.land = 8; G.sfx('land'); puffs(e.f.x, e.f.y, e.hard ? 9 : 4, '#fff', e.hard ? 1.4 : .9); }
+    else if (e.k === 'dodge') { G.sfx('dodge'); if (e.f.gr) puffs(e.f.x, e.f.y, 5, '#fff'); }
+    else if (e.k === 'quake') { shake = 10; G.sfx('boom'); puffs(e.x, e.y, 14, '#fff', 2); add({ k: 'ring', x: e.x, y: e.y, r: 130, sq: .28, c: '#fff', life: 16 }); }
+    else if (e.k === 'boom') boom(e.x, e.y, e.r); else if (e.k === 'geyser') { G.sfx('boom'); shake = 7; }
+    else if (e.k === 'poof') puffs(e.x, e.y, 10, '#5b1f4b', 1.5);
+    else if (e.k === 'ko') {
+      const cx = clamp(e.x, -800, 800), cy = clamp(e.y, -640, 460), an = Math.atan2(-120 - cy, -cx); add({ k: 'beam', x: e.x, y: e.y, a: an, c: SLOT[e.f.i], life: 34 }); for (let i = 0; i < 34; i++) { const a = an + (R() - .5) * 1.1, v = 10 + R() * 34; add({ k: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c: i % 2 ? '#fff' : SLOT[e.f.i], r: 7, life: 26 + R() * 20 }); }
+      shake = 26; flash = 1; G.sfx('ko'); if (e.f.stocks <= 0 && !w.train && !net) slow = 50;
+    } else if (e.k === 'spawn') add({ k: 'ring', x: e.f.x, y: e.f.y - 40, r: 90, c: '#fff', life: 20 });
+  }
+  w.ev.length = 0;
+}
+function drawFx(c) {
+  for (const p of fx) {
+    const u = p.t / p.life; c.globalAlpha = 1; c.fillStyle = c.strokeStyle = p.c || '#fff';
+    if (p.k === 'puff') { c.globalAlpha = .85 * (1 - u * u); c.beginPath(); c.arc(p.x, p.y, p.r * (1 - u * .6), 0, 7); c.fill(); }
+    else if (p.k === 'spark') { c.lineWidth = p.r * (1 - u); c.lineCap = 'round'; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - p.vx * 2.4, p.y - p.vy * 2.4); c.stroke(); }
+    else if (p.k === 'ring') { c.lineWidth = 9 * (1 - u); c.beginPath(); c.ellipse(p.x, p.y, p.r * (.25 + .75 * u), p.r * (.25 + .75 * u) * (p.sq || 1), 0, 0, 7); c.stroke(); }
+    else if (p.k === 'star') { const r = p.r * (1 - u * .8); for (const [q, cl] of [[1.18, G.INK], [1, p.c], [.55, '#fff']]) { c.fillStyle = cl; c.beginPath(); for (let i = 0; i < 16; i++) { const a = p.a + i * Math.PI / 8, z = r * q * (i % 2 ? .4 : i % 4 ? .75 : 1); c.lineTo(p.x + Math.cos(a) * z, p.y + Math.sin(a) * z); } c.fill(); } }
+    else if (p.k === 'ball') for (const [q, cl] of [[1, '#ff5a2e'], [.74, '#ffb02e'], [.45, '#fff6c9']]) { c.fillStyle = cl; c.beginPath(); c.arc(p.x, p.y, p.r * q * Math.sin(Math.min(1, u * 1.6 + .25) * Math.PI), 0, 7); c.fill(); }
+    else if (p.k === 'glint') { const f = p.f; c.strokeStyle = f.ch.fx; c.lineWidth = 5; c.globalAlpha = 1 - u; c.beginPath(); c.arc(f.x, f.y - 46, 74 * (1 - u) + 14, 0, 7); c.stroke(); }
+    else if (p.k === 'bloc') G.dalle(c, w.stage, p.s, p.x0, p.dx * p.t, p.t * p.t * .42, p.a * p.t);
+    else if (p.k === 'bulle') { const f = p.f, s = Math.max(1, .5 * dpr / cam.z), u2 = Math.min(1, p.t / 6); c.save(); c.globalAlpha = Math.min(1, (p.life - p.t) / 8); c.translate(f.x, f.y - 138 * f.ch.taille); c.scale(s * u2, s * u2); c.fillStyle = G.INK; c.beginPath(); c.arc(0, 0, 25, 0, 7); c.fill(); c.fillStyle = '#fff6e3'; c.beginPath(); c.arc(0, 0, 21, 0, 7); c.fill(); G.iconeArme(c, f.ch, f.k.type, .42); c.restore(); }
+    else if (p.k === 'beam') { c.save(); c.translate(p.x, p.y); c.rotate(p.a); for (const [q, cl] of [[1, p.c], [.6, '#fff']]) { c.fillStyle = cl; const h = 120 * q * (1 - u) ** 1.5; c.beginPath(); c.moveTo(-60, -h * .5); c.quadraticCurveTo(500, -h * 1.7, 1500 * Math.min(1, u * 5), 0); c.quadraticCurveTo(500, h * 1.7, -60, h * .5); c.fill(); } c.restore(); }
+    else if (p.k === 'txt') { const f = p.by, s = 1 + Math.max(0, .5 - p.t * .09); c.save(); c.globalAlpha = Math.min(1, (p.life - p.t) / 12); c.translate(f.x, f.y - 128); c.scale(s / Math.min(1, cam.z / dpr * 1.7), s / Math.min(1, cam.z / dpr * 1.7)); c.font = '400 26px "Bowlby One",Impact,sans-serif'; c.textAlign = 'center'; c.lineWidth = 8; c.lineJoin = 'round'; c.strokeStyle = G.INK; c.strokeText(p.s, 0, 0); c.fillStyle = '#ffd23f'; c.fillText(p.s, 0, 0); c.restore(); }
+  }
+  c.globalAlpha = 1;
+}
+const tickFx = () => { fx = fx.filter(p => { p.x += p.vx; p.y += p.vy; p.vx *= .9; p.vy = p.vy * .9 + p.g; return ++p.t < p.life; }); shake *= .86; flash *= .8; };
+
+// --- Caméra : garde tout le monde dans le cadre, et toujours le joueur sur petit écran
+function camera(snap) {
+  const A = w.F.filter(f => f.st !== 'ko'), tall = vh > vw * .8, B = G.BLAST;
+  if (A.length) {
+    const X = A.map(f => clamp(f.x + f.vx * 4, -B.x, B.x)), Y = A.map(f => clamp(f.y - 42, B.up, B.dn - 60));
+    let x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
+    let z = Math.min(vw / (x1 - x0 + 330), vh / (y1 - y0 + 300)); z = clamp(z, Math.max(vw / (tall ? 1120 : 2100), vh / 1700), Math.min(vw / (tall ? 520 : 860), vh / 430));
+    let x = (x0 + x1) / 2, y = (y0 + y1) / 2 - 20 / z;
+    if (w.G && !w.U) { z = Math.min(z, vh / 700); y = Math.min(y, -150); }
+    if (w.U) { x = lerp(x, w.U.x, w.cine ? .8 : .45); z = w.cine ? z * 1.12 : clamp(Math.min(z, vh / 760), Math.max(vw / (tall ? 1120 : 2100), vh / 1700), z); if (!w.cine) y = Math.min(y, w.U.y - 210); }
+    const h = w.F.find(f => f.hum && f.st !== 'ko'); if (h && w.F.filter(f => f.hum).length < 2) { const mx = vw / z / 2 - 130, my = vh / z / 2 - 120; x = clamp(x, h.x - mx, h.x + mx); y = clamp(y, h.y - my, h.y + my * .8); }
+    const k = snap ? 1 : .085; cam.x = lerp(cam.x, x, k); cam.y = lerp(cam.y, y, k); cam.z = lerp(cam.z, z, snap ? 1 : .07);
+  }
+}
+function render() {
+  const c = ctx; c.setTransform(1, 0, 0, 1, 0, 0);
+  if (screen === 'title') return title(c);
+  if (!w) return;
+  const sx = calm ? 0 : (R() - .5) * shake * dpr * .9, sy = calm ? 0 : (R() - .5) * shake * dpr * .9;
+  const oy = offY();
+  G.backdrop(c, w.stage, cam, vw, vh, G.now); G.ultTint(c, w, vw, vh);
+  c.setTransform(cam.z, 0, 0, cam.z, vw / 2 - cam.x * cam.z + sx, vh / 2 - cam.y * cam.z + sy + oy);
+  G.ambient(c, w.stage, G.now); G.platforms(c, w); G.ultBack(c, w);
+  c.fillStyle = 'rgba(28,20,48,.28)';
+  for (const f of w.F) if (f.st !== 'ko') { const p = G.floorAt(w, f.x, f.y); if (p) { const s = clamp(1 - (p.y - f.y) / 420, .2, 1); c.beginPath(); c.ellipse(f.x, p.y + 4, 30 * s * f.ch.taille, 6 * s, 0, 0, 7); c.fill(); } }
+  for (const p of w.P) G.shot(c, p);
+  for (const f of w.F) f.loin = w.P.some(p => p.own === f && p.kind === 'disque');
+  const O = [...w.F].sort((a, b) => (a.st === 'attack') - (b.st === 'attack'));
+  for (const f of O) if (f.st !== 'ko') {
+    G.fighter(c, f); G.swoosh(c, f);
+    const y = f.y - 104 * f.ch.taille + Math.sin(G.now * .08) * 2, s = Math.max(1, .55 * dpr / cam.z); c.fillStyle = SLOT[f.i]; c.strokeStyle = G.INK; c.lineWidth = 3 * s; c.lineJoin = 'round'; c.beginPath(); c.moveTo(f.x - 9 * s, y - 9 * s); c.lineTo(f.x + 9 * s, y - 9 * s); c.lineTo(f.x, y + 2); c.closePath(); c.stroke(); c.fill();
+  }
+  G.ultFront(c, w); G.geantDessin(c, w); drawFx(c); hud();
+  // Repères des combattants hors cadre
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  for (const f of w.F) if (f.st !== 'ko') {
+    const x = (f.x - cam.x) * cam.z + vw / 2, y = (f.y - 42 - cam.y) * cam.z + vh / 2 + oy, m = 30 * dpr;
+    if (x > -10 && x < vw + 10 && y > -10 && y < vh + 10) continue;
+    const X = clamp(x, m + ins.l * dpr, vw - m - ins.r * dpr), Y = clamp(y, m + (62 + (vh > vw ? ins.t : 0)) * dpr, vh - m), r = 21 * dpr, a = Math.atan2(y - Y, x - X); c.save(); c.translate(X, Y); c.fillStyle = SLOT[f.i]; c.strokeStyle = G.INK; c.lineWidth = 3 * dpr; c.save(); c.rotate(a); c.beginPath(); c.moveTo(r * 1.45, 0); c.lineTo(r * .6, -r * .8); c.lineTo(r * .6, r * .8); c.closePath(); c.stroke(); c.fill(); c.restore(); c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); c.clip(); c.drawImage(faces[chars.indexOf(f.ch)], -r, -r, r * 2, r * 2); c.restore();
+  }
+  if (flash > .05 && !calm) { c.globalAlpha = flash * .4; c.fillStyle = '#fff'; c.fillRect(0, 0, vw, vh); c.globalAlpha = 1; }
+  if (!!w.cine !== hud.c) { hud.c = !!w.cine; app.classList.toggle('cine', hud.c); }
+  G.cutin(c, w, vw, vh, dpr);
+  if (annonce && !w.cine) { // le géant se réveille
+    const a = annonce, k = ++a.t, u = Math.min(1, k / 10) * Math.min(1, (96 - k) / 10); if (k > 95) annonce = null; else {
+      const h = 74 * dpr * u, y = vh * .3 + (vh > vw ? ins.t * dpr : 0), s = Math.min(vw * .046, 34 * dpr), s1 = a.nom + ' se réveille', s2 = `et se bat pour ${a.pour.nom === 'Toi' ? 'toi' : a.pour.ch.nom} !`; c.save(); c.translate(0, y); c.fillStyle = G.INK; c.fillRect(0, -h / 2 - 5 * dpr, vw, h + 10 * dpr); c.fillStyle = a.c; c.fillRect(0, -h / 2, vw, h); c.beginPath(); c.rect(0, -h / 2, vw, h); c.clip(); c.textAlign = 'center'; c.lineJoin = 'round'; c.strokeStyle = G.INK; c.font = `400 ${s}px "Bowlby One",Impact,sans-serif`; c.lineWidth = s * .28; const X = vw / 2 + (1 - Math.min(1, k / 14)) * vw * .5; c.strokeText(s1, X, -s * .02); c.fillStyle = '#fff6e3'; c.fillText(s1, X, -s * .02); c.font = `800 ${s * .58}px Rubik,sans-serif`; c.lineWidth = s * .2; c.strokeText(s2, X, s * .78); c.fillStyle = '#fff'; c.fillText(s2, X, s * .78); c.restore(); }
+  }
+}
+function title(c) {
+  const tall = vh > vw, st = stages[0]; G.backdrop(c, st, { x: Math.sin(G.now * .004) * 60, y: -100, z: 1 }, vw, vh, G.now);
+  const z = tall ? Math.min(vw / 330, vh / 560) : Math.min(vw / 620, vh / 330), X = tall ? vw * .5 : vw * .72, Y = tall ? vh * .58 : vh * .74;
+  c.setTransform(z, 0, 0, z, X, Y);
+  const S = G.scenery(st), p = S.pl[0]; c.drawImage(p.c, -232, -28, 464, 190);
+  c.fillStyle = 'rgba(28,20,48,.28)'; for (const f of poster) { c.beginPath(); c.ellipse(f.x, f.y + 5, 34, 6, 0, 0, 7); c.fill(); }
+  const L = [['nS', 'dS'], ['nS', 'n3'], ['nS', 'n3']]; poster.forEach((f, i) => { if (!calm) demo(f, L[i], 210); });
+  for (const f of poster) { G.fighter(c, f, { s: 1.25 }); if (f.a && f.a.k !== 'nS') { c.save(); G.swoosh(c, f); c.restore(); } }
+  c.setTransform(1, 0, 0, 1, 0, 0);
+}
+function preview() {
+  const c = $('pv'), d = fit(c), x = c.getContext('2d'), W = c.width, H = c.height, z = Math.min(H / 235, W / 250); if (W < 9) return;
+  x.setTransform(1, 0, 0, 1, 0, 0); G.backdrop(x, stages[cfg.stage], { x: 0, y: -100, z: 1 }, W, H, G.now);
+  if (!chars[cfg.ch[slot]]) { x.fillStyle = '#fff6e3'; x.strokeStyle = G.INK; x.lineWidth = 14 * d; x.lineJoin = 'round'; x.textAlign = 'center'; x.font = `400 ${H * .5}px "Bowlby One",Impact,sans-serif`; x.strokeText('?', W / 2, H * .88); x.fillText('?', W / 2, H * .88); return; }
+  x.setTransform(z, 0, 0, z, W * .47, H * .9); x.fillStyle = 'rgba(28,20,48,.3)'; x.beginPath(); x.ellipse(0, 3, 44, 7, 0, 0, 7); x.fill();
+  if (pvU) {
+    const u = pvU, i = G.noInput(); u.n++; i.ult = u.n > 12 && u.n < 16 ? 1 : 0; G.step(u, [i, G.noInput()]); u.ev.length = 0; const k = Math.min(H / 640, W / 760); x.save(); G.ultTint(x, u, W, H); x.setTransform(k, 0, 0, k, W * .46, H * .86); G.platforms(x, u); G.ultBack(x, u); for (const f of u.F) if (f.st !== 'ko') G.fighter(x, f); G.ultFront(x, u); x.restore(); x.setTransform(1, 0, 0, 1, 0, 0); G.cutin(x, u, W, H, d);
+    if (u.n > 40 && !u.U && !u.cine && ++u.fin2 > 40) pvU = null; else u.fin2 ||= 1; return;
+  }
+  demo(pvf, ['n1', 'nS', 'n3', 'sS', 'sL', 'dS'], 70); x.save(); x.scale(1.2, 1.2); G.fighter(x, pvf); G.swoosh(x, pvf); x.restore(); x.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+// --- Pause, aide, résultat
+const sndBtns = () => `<button data-a="mus">Musique : ${cfg.snd.m ? 'oui' : 'non'}</button><button data-a="snd">Sons : ${cfg.snd.s ? 'oui' : 'non'}</button>`;
+function pause() { if (!w || screen !== 'fight' || ended || app.classList.contains('modal')) return; if (net) { G.resetPad(); G.fighting = false; modal(`<h2>Partie en ligne</h2><p>Le combat continue pendant ce temps.</p><div class="acts"><button class="main" data-a="play">Reprendre</button><button data-a="help">Commandes</button>${sndBtns()}<button data-a="netquit">Quitter la partie</button></div>`); return; } paused = 1; G.resetPad(); G.fighting = false; modal(`<h2>Pause</h2><div class="acts"><button class="main" data-a="play">Reprendre</button><button data-a="help">Commandes</button>${w.train ? '<button data-a="zero">Remettre les dégâts à zéro</button>' : ''}<button data-a="again">Recommencer</button>${sndBtns()}<button data-a="quit">Quitter le combat</button></div>`); }
+function help() {
+  const t = app.classList.contains('touch'), row = (a, b) => `<tr><th>${a}</th><td>${b}</td></tr>`, k = s => s.split(' ').map(q => `<kbd>${q}</kbd>`).join(' ');
+  modal(`<h2>Commandes</h2><table>${t ? row('Bouger, viser', 'Pouce gauche, n’importe où sur la zone') + row('Attaque', 'Coup rapide, à répéter pour enchaîner') + row('Spé', 'Attaque spéciale, à maintenir pour charger') + row('Saut', 'Jusqu’à trois sauts de suite') + row('Esquive', 'Invincible un court instant') + row('Ultime', 'Quand la jauge est pleine') + row('Arme', 'Passe à l’arme suivante, même en plein combo') :
+    row('Bouger', k('Z Q S D') + ' (WASD) ou flèches') + row('Sauter', k('Espace') + ' ou haut') + row('Attaque', k('J') + ' ou ' + k('X')) + row('Spé', k('K') + ' ou ' + k('C')) + row('Esquive', k('L') + ' ou ' + k('Maj')) + row('Ultime', k('I') + ' ou ' + k('B') + ', jauge pleine') + row('Arme', k('U') + ' ou ' + k('N')) + row('Pause', k('Échap')) + row('À deux, même clavier', 'J1 : ' + k('Z Q S D') + ' ' + k('F G H R T') + '<br>J2 : flèches ' + k('K L M O P') + ' ou pavé ' + k('1 2 3 0 4')) + row('Manette', 'A saut, X attaque, Y ou B spé, gâchettes droites esquive, LT ultime, LB arme')}</table>
+  <h3>Casse l’arène</h3><ul><li>Les Spé au sol, les piqués, les explosions et les corps qui s’écrasent fissurent les dalles. Une dalle cassée laisse un trou, puis repousse au bout de 10 secondes.</li><li>Chaque dalle cassée remplit la jauge du géant. Celui qui casse la dernière le réveille, et le géant n’attaque que ses adversaires.</li><li>Le marteau et la hache cassent plus vite.</li></ul>
+  ${chars[cfg.ch[0]].armes.map(a => `<h3>${chars[cfg.ch[0]].nom}, ${a.nom}</h3><table>${a.combos.map(c => row(c.nom, notes(c.seq))).join('')}</table>`).join('')}<h3>Bon à savoir</h3>
+  <ul><li>La direction change l’attaque : neutre, côté ou bas, au sol comme en l’air.</li><li>Change d’arme sur un coup réussi : la suite repart de zéro et le combo continue.</li><li>Quand un coup touche, enchaîne avec une autre direction, un saut, une esquive ou Spé.</li><li>Réussir un combo nommé ajoute des dégâts et remplit la jauge d’ultime.</li><li>Pendant une esquive au sol, Attaque fait une frappe glissée.</li><li>Pour revenir sur l’île : sauts, puis Spé vers le haut. On peut aussi rebondir sur les parois.</li><li>En l’air, Spé vers le bas fait un piqué.</li><li>Esquive sur place en l’air puis Spé : l’attaque du sol sort en plein vol.</li><li>Plus un combattant a de dégâts, plus il vole loin.</li></ul><div class="acts"><button class="main" data-a="close">Compris</button>${w && screen === 'fight' ? '' : sndBtns()}</div>`);
+}
+let podium = null;
+function result() {
+  const me = moi(), won = w.win === me.team, W = w.F.filter(f => f.team === w.win).sort((a, b) => b.S.ko - a.S.ko)[0], two = cfg.mode === 'deux'; G.sfx(won || two ? 'win' : 'land');
+  let h = two ? `${W.nom} gagne avec ${W.ch.nom}` : won ? 'Victoire' : 'Perdu', main = 'Revanche', act = 'again', sub = w.time ? '<p>Temps écoulé : départage aux vies, puis aux dégâts.</p>' : '';
+  if (serie) { if (won && serie.n < 4) { serie.n++; main = 'Combat suivant'; act = 'again'; h = `Combat ${serie.n} sur 5 gagné`; if (serie.n === 4) sub = '<p>Dernier combat : ils seront deux contre toi.</p>'; } else if (won) { h = 'Série terminée, bravo'; main = 'Nouvelle série'; act = 'serie'; } else main = 'Réessayer ce combat'; }
+  if (net) { net.score[w.win]++; const s = net.score; sub += `<p>Score : ${s[net.i]} à ${s[1 - net.i]}</p>`; act = 'netok'; }
+  modal(`<h2>${h}</h2><canvas id="pod"></canvas>${sub}<table><tr><th>Combattant</th><th>Éjections</th><th>Dégâts</th><th>Combo</th><th>Dalles</th></tr>${w.F.map(f => `<tr><td><b>${f.ch.nom}</b> (${f.nom})</td><td>${f.S.ko}</td><td>${Math.round(f.S.deg)}</td><td>${f.S.combo}</td><td>${f.S.blocs}</td></tr>`).join('')}</table><div class="acts"><button class="main" data-a="${act}">${main}</button><button data-a="${net ? 'netsel' : 'change'}">Changer de combattant</button><button data-a="${net ? 'netquit' : 'quit'}">${net ? 'Quitter la partie' : 'Accueil'}</button></div>`);
+  podium = mock(W.ch, { win: 1, wi: W.wi }); G.fighting = false;
+}
+$('card').onclick = e => {
+  const a = e.target.closest('button')?.dataset.a; if (!a) return;
+  if (ACTNET[a]) return ACTNET[a]();
+  const back = () => { modal(''); paused = 0; if (w && screen === 'fight') G.fighting = true; };
+  if (a === 'play') back(); else if (a === 'help') help(); else if (a === 'close') { modal(''); if (screen === 'fight') { if (paused) pause(); else G.fighting = true; } }
+  else if (a === 'zero') { for (const f of w.F) f.dmg = 0; back(); } else if (a === 'again') begin(); else if (a === 'serie') { step = 2; $('go').onclick(); }
+  else if (a === 'change') { modal(''); w = null; openSelect(); } else if (a === 'quit') { modal(''); w = null; podium = null; show('title'); }
+  else { const k = a === 'mus' ? 'm' : 's'; cfg.snd[k] ^= 1; G.sound(cfg.snd); save(); e.target.textContent = `${k === 'm' ? 'Musique' : 'Sons'} : ${cfg.snd[k] ? 'oui' : 'non'}`; }
+};
+$('bpause').onclick = pause;
+addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat) { if (app.classList.contains('modal')) { if (!ended) $('card').querySelector('[data-a=play],[data-a=close]')?.click(); } else if (screen === 'fight') pause(); else show('title'); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && !net) pause(); });
+
+// --- Partie privée en ligne
+function codeLien() { const m = location.hash.match(/partie-([a-z0-9]{5})$/i); return m && G.lireCode(m[1]); }
+function enLigne(err) {
+  modal(`<h2>Partie privée en ligne</h2>${err ? '<p class="err"></p>' : ''}<p>Chacun joue sur son appareil. L’un crée la partie, l’autre entre son code.</p><div class="acts"><button class="main" data-a="creer">Créer une partie</button></div><form id="fcode"><label for="code">Tu as un code ?</label><input id="code" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ABCDE"><button>Rejoindre</button></form><div class="acts"><button data-a="close">Retour</button></div>`);
+  if (err) $('card').querySelector('.err').textContent = err;
+  $('fcode').onsubmit = e => { e.preventDefault(); const c = G.lireCode($('code').value); if (c) rejoindre(c); else { $('code').focus(); $('fcode').firstChild.textContent = 'Le code a 5 lettres ou chiffres'; } };
+}
+const attente = (t, s, c = '') => modal(`<h2>${t}</h2>${c}<p>${s}</p><div class="acts">${c && !G.dansClaude() ? '<button class="main" data-a="lien">Copier le lien</button>' : ''}${c ? '<button data-a="copier">Copier le code</button>' : ''}<button data-a="netquit">Annuler</button></div>`);
+const creer = () => ouvrirNet(G.nouveauCode(), true), rejoindre = c => ouvrirNet(c, false);
+function ouvrirNet(code, hote) {
+  const N = net = { code, hote, i: hote ? 0 : 1, n: 0, ok: 0, lui: null, s: null, m: null, score: [0, 0], bat: 0, vuA: 0, attend: 0 }; pvU = null;
+  attente(hote ? 'Création…' : 'Connexion…', hote ? 'On prépare ta partie.' : 'On cherche la partie ' + code + '.');
+  const ici = f => (...a) => { if (net === N) f(...a); };
+  N.r = G.salon(code, hote, {
+    ouvert: ici(() => { if (hote) attente('Ton code', 'Donne-le à la personne que tu veux affronter. Le combat se prépare dès qu’elle arrive.', `<div class="code">${code}</div>`); }),
+    recu: ici(recuNet), perdu: ici(() => finNet('L’autre joueur a quitté la partie.')), erreur: ici(t => { fermerNet(); w = null; show('title'); enLigne(t); }),
+  });
+  N.T = setInterval(ici(() => { envoiNet(); if (N.lui && performance.now() - N.vuA > 15000) finNet('La connexion avec l’autre joueur est perdue.'); }), 250); envoiNet();
+}
+const entier = (v, max) => Number.isInteger(v) && v >= 0 && v < max;
+const envoiNet = () => { const N = net; N.r.pub({ v: VERSION, ch: cfg.ch[0], ar: cfg.ar[0], ok: N.ok, m: N.m, n: N.n, g: N.s ? N.s.envoi() : null, bat: ++N.bat % 1e6 }); };
+function recuNet(e) {
+  const N = net; if (!e || e.v === undefined) return;
+  if (e.v !== VERSION) return finNet('Vous n’avez pas la même version du jeu. Rechargez la page tous les deux.');
+  if (e.bye) return finNet('L’autre joueur a quitté la partie.');
+  if (!entier(e.ch, 6) || !entier(e.ar, 3)) return;
+  N.vuA = performance.now(); const debut = !N.lui; N.lui = e;
+  if (debut) { G.sfx('go'); cfg.mode = 'net'; openSelect(); modal(''); }
+  // L'hôte lance dès que les deux sont prêts, et l'invité suit avec les mêmes réglages.
+  if (N.hote && N.ok === N.n + 1 && e.ok === N.n + 1) lancerNet({ n: N.n + 1, rs: R() * 2147483647 | 0, st: cfg.stage, c: [[cfg.ch[0], cfg.ar[0]], [e.ch, e.ar]] });
+  else if (!N.hote && e.m && e.m.n === N.n + 1 && entier(e.m.st, 6) && Number.isInteger(e.m.rs) && Array.isArray(e.m.c) && e.m.c.length === 2 && e.m.c.every(c => Array.isArray(c) && entier(c[0], 6) && entier(c[1], 3))) lancerNet(e.m);
+  if (N.s && e.g && e.n === N.n) { N.s.recoit(e.g); if (N.s.stop) finNet('Les deux écrans ne montrent plus le même combat. Relancez une partie.'); }
+}
+function lancerNet(m) { const N = net; N.m = m; N.n = m.n; N.attend = 0; begin(m); N.s = G.duo(w, N.i); envoiNet(); }
+function pret() { net.ok = net.n + 1; modal('<h2>Tu es prêt</h2><p>On attend l’autre joueur.</p><div class="acts"><button data-a="netsel">Modifier mon choix</button><button data-a="netquit">Quitter la partie</button></div>'); envoiNet(); }
+// Une image du combat en ligne. Renvoie 0 pendant qu'on attend l'autre joueur.
+function pasNet(i) {
+  const N = net, ok = N.s.tick(i); envoiNet();
+  if (ok) { if (N.attend > 40) $('tip').textContent = ''; N.attend = 0; } else if (++N.attend === 41) { $('tip').textContent = 'On attend l’autre joueur…'; tipT = 0; }
+  if (!ok) events(); return ok;
+}
+function fermerNet() { if (!net) return; const N = net; clearInterval(N.T); net = null; N.r?.pub({ v: VERSION, bye: 1 }); setTimeout(() => N.r?.quitter(), 400); }
+function finNet(t) { fermerNet(); ended = paused = 1; G.fighting = false; big(''); $('tip').textContent = ''; modal('<h2>Partie terminée</h2><p></p><div class="acts"><button class="main" data-a="netmenu">Nouvelle partie en ligne</button><button data-a="quit">Accueil</button></div>'); $('card').querySelector('p').textContent = t; }
+function quitterNet() { fermerNet(); modal(''); w = null; podium = null; if (cfg.mode === 'net') cfg.mode = 'duel'; show('title'); }
+const copier = (t, b) => navigator.clipboard.writeText(t).then(() => 'Copié', () => 'Copie impossible').then(s => { b.textContent = s; });
+const ACTNET = {
+  creer, netquit: quitterNet, netok: pret, netsel() { modal(''); w = null; podium = null; net.ok = net.n; envoiNet(); openSelect(); }, netmenu() { quitterNet(); enLigne(); },
+  copier() { copier(net.code, $('card').querySelector('[data-a=copier]')); }, lien() { copier(location.href.split('#')[0] + '#partie-' + net.code, $('card').querySelector('[data-a=lien]')); },
+};
+
+// --- Téléphone à la verticale : on met en pause, et si la rotation est verrouillée on tourne le jeu lui-même.
+const debout = matchMedia('(orientation: portrait)'); let horiz = null;
+const enfant = location.hash.startsWith('#horizontal');
+debout.addEventListener('change', () => { if (debout.matches && app.classList.contains('touch') && !horiz && !net) pause(); if (horiz) setTimeout(cales, 200); });
+function cales() { size(); const p = debout.matches; horiz?.contentWindow.postMessage({ fracas: p ? { l: ins.t, r: ins.b, t: ins.r, b: ins.l } : ins }, '*'); }
+addEventListener('message', e => {
+  if (enfant && e.source === parent && e.data?.fracas) { for (const k of 'trbl') document.documentElement.style.setProperty('--' + k, (+e.data.fracas[k] || 0) + 'px'); size(); }
+  if (horiz && e.source === horiz.contentWindow && e.data === 'fracas-pret') { horiz.pret = 1; cales(); }
+});
+if (enfant && parent !== window) parent.postMessage('fracas-pret', '*');
+$('force').onclick = () => {
+  if (horiz) return; G.sound({ s: 0, m: 0 }); horiz = document.createElement('iframe'); horiz.id = 'horiz'; horiz.src = 'index.html#horizontal' + (codeLien() ? '-partie-' + codeLien() : ''); horiz.allow = 'autoplay; fullscreen; gamepad'; document.body.append(horiz);
+  setTimeout(() => { if (horiz && !horiz.pret) { horiz.remove(); horiz = null; G.sound(cfg.snd); $('tourne').querySelector('p').textContent = 'Désactive le verrouillage de la rotation dans le centre de contrôle, puis tourne ton téléphone.'; } }, 5000);
+};
+
+// --- Boucle à pas fixe
+function tick() {
+  G.now++;
+  if (screen !== 'fight' || !w || paused) return;
+  if (tipT && !--tipT) $('tip').textContent = '';
+  if (intro > 0) { intro--; if (!w.train) { const n = Math.ceil((intro - 30) / 40); big(intro > 30 ? String(n) : intro > 0 ? 'Baston !' : ''); if (intro > 30 && (intro - 30) % 40 === 39) G.sfx('bip'); if (intro === 30) G.sfx('go'); } if (intro > 30) { camera(); return; } }
+  const H = G.read(w.F.filter(f => f.hum).length); let h = 0;
+  if (net) { if (!pasNet(app.classList.contains('modal') ? G.noInput() : H[0])) return camera(); }
+  else G.step(w, w.F.map(f => f.ai ? G.think(w, f) : f.hum ? (w.over ? G.noInput() : H[h++]) : G.noInput()));
+  if (w.train) for (const f of w.F) if (f.hum && !w.U) f.ult = 100;
+  events(); if (!w.cine) tickFx(); camera(); if (w.train) coach();
+  if (w.over > 25) { big('Terminé'); for (const f of w.F) if (f.team === w.win && f.st === 'free' && f.gr) f.win = 1; }
+  if (w.over > 100 && !ended) { ended = 1; big(''); result(); }
+}
+let sp = 0;
+function loop(t) {
+  requestAnimationFrame(loop); if (horiz) return;
+  let d = Math.min(100, t - last); last = t;
+  // Si l'appareil peine, on baisse la définition de l'image plutôt que la fluidité.
+  if (screen === 'fight' && !paused) { lent = d > 24 && d < 100 ? lent + 1 : Math.max(0, lent - .5); if (lent > 40 && cap > 1) { cap -= .5; lent = 0; size(); } }
+  if (slow > 0) { slow -= d / 16.7; d *= .3; }
+  acc += d; let n = 0; while (acc >= 1000 / 60 && n++ < 5) { acc -= 1000 / 60; tick(); } if (n > 5) acc = 0;
+  if (!n) return;
+  const st = G.padStart(); if (st && !sp) { if (paused) $('card').querySelector('[data-a=play]')?.click(); else pause(); } sp = st;
+  if (screen === 'select') preview(); else if (!paused && !ended) render();
+  if (podium && ended) { const c = $('pod'); if (c) { fit(c); const x = c.getContext('2d'), z = c.height / 128; x.setTransform(1, 0, 0, 1, 0, 0); G.backdrop(x, w.stage, { x: 0, y: 0, z: 1 }, c.width, c.height); x.setTransform(z, 0, 0, z, c.width / 2, c.height * .95); G.fighter(x, podium); } }
+}
+show('title'); requestAnimationFrame(loop); if (codeLien() && (enfant || !debout.matches || !app.classList.contains('touch'))) rejoindre(codeLien()); else if (codeLien()) debout.addEventListener('change', () => { if (!net) rejoindre(codeLien()); }, { once: true });
+G.debug = { get w() { return w; }, get net() { return net; }, set intro(v) { intro = v; }, cam, cfg };
+}
