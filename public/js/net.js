@@ -87,7 +87,7 @@ const LETTRES = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', tirer = n => { const a = new 
 G.nouveauCode = () => tirer(5); G.jeton = () => tirer(20);
 G.lireCode = s => { const c = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return c.length === 5 ? c : null; };
 // Dans Claude, la page ne peut pas joindre le serveur : le jeu en ligne se fait sur le site.
-G.SITE = 'https://brawfafa.netlify.app'; G.dansClaude = () => typeof self !== 'undefined' && !!self.claude?.use;
+G.SITE = 'https://brawfafa.netlify.app'; G.dansClaude = () => !!self.claude || /claude/.test(location.hostname);
 // cb : lien(oui) notre propre connexion, la(oui) présence de l'autre, vide() personne n'a encore ouvert ce code,
 // recu(état), jeu(touches), adieu(), erreur(message)
 G.salon = (code, hote, jeton, cb) => {
