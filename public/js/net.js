@@ -163,7 +163,7 @@ const REFUS = { inconnu: 'Aucun salon ouvert avec ce code.', commence: 'Ce salon
 G.multi = (o, cb) => {
   let C = null, ecart = 0, rtt = Infinity, L; const vus = new Set();
   const heure = () => Date.now() + ecart;
-  const salut = () => 'J' + JSON.stringify({ m: o.mode, c: o.code || undefined, cree: o.cree ? 1 : 0, rep: o.reprise ? 1 : 0, nom: o.nom, ch: o.ch, ar: o.ar, j: o.jeton, ...(C ? { id: C.id, a: C.S.avoir() } : {}) });
+  const salut = () => 'J' + JSON.stringify({ v: G.VERSION, m: o.mode, c: o.code || undefined, cree: o.cree ? 1 : 0, rep: o.reprise ? 1 : 0, nom: o.nom, ch: o.ch, ar: o.ar, j: o.jeton, ...(C ? { id: C.id, a: C.S.avoir() } : {}) });
   const horloge = () => 'P' + Date.now();
   function lire(m) {
     const d = m[0] === 'P' ? null : objet(m), S = C?.S;

@@ -7,7 +7,8 @@ Jeu de combat de plateformes dans le navigateur, inspiré du principe de Brawlha
 ## Ce qu'on y trouve
 
 - **Six combattants**, avec trois armes chacun, interchangeables en plein combat, et une attaque ultime.
-- **Six grandes arènes en relief**, avec buttes, terrasses, îlots et plateformes mobiles.
+- **Neuf grandes arènes en relief**, avec buttes, terrasses, îlots et plateformes mobiles : dragon, baleine, titan, abysses, lanternes, orbite, cimes enneigées, far west et cité futuriste.
+- **Une musique synthétisée** qui s'accélère en combat, avec un ton par arène.
 - **Des arènes qui se cassent.** Chaque dalle cassée remplit une jauge. Le joueur qui la termine réveille le géant du décor, qui attaque ses adversaires.
 - **Des modes solo et à deux** : duel, série de cinq combats, mêlée à quatre, deux joueurs sur le même clavier, entraînement.
 - **Des tournois en ligne** à 1 contre 1 ou 2 contre 2, et un **3 contre 3**, ouverts à tous ou entre amis avec un code à six caractères. Des bots prennent les places vides, et on peut aussi y jouer seul contre eux.
@@ -28,7 +29,7 @@ npm install
 netlify dev
 ```
 
-`npm test` vérifie le serveur des duels, des tournois et du 3 contre 3.
+`npm test` vérifie le serveur des duels, des tournois et du 3 contre 3, ainsi que les règles du combat. Quand les règles ou les arènes changent, augmente `VERSION` dans `public/js/arene.js`.
 
 ## Commandes
 

@@ -9,11 +9,11 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('fracas
 const cfg = { mode: 'duel', ch: [0, -1], ar: [0, 0], stage: 0, lv: 1, format: '1v1', snd: { s: 1, m: 1 }, ...store.get('cfg', {}) };
 const save = () => store.set('cfg', { ch: cfg.ch, ar: cfg.ar, stage: cfg.stage, lv: cfg.lv, format: cfg.format, snd: cfg.snd });
 G.now = 0; G.sound(cfg.snd);
-const VERSION = 2; let net = null, grp = null; // partie à deux en ligne, ou salon de tournoi et de 3 contre 3
+const VERSION = G.VERSION; let net = null, grp = null; // partie à deux en ligne, ou salon de tournoi et de 3 contre 3
 let w = null, screen = 'title', paused = 0, intro = 0, acc = 0, last = 0, cam = { x: 0, y: -120, z: .6 }, shake = 0, flash = 0, fx = [], serie = null, slow = 0, ended = 0, tipT = 0;
 
 // --- Taille du canevas
-let annonce = null, vw = 1, vh = 1, dpr = 1, cap = 2, lent = 0, fdpr = 1, image = 0;
+let annonce = null, vw = 1, vh = 1, dpr = 1, cap = 2, caps = {}, lent = 0, fdpr = 1, image = 0;
 const fit = (c, el = c, max = cap) => { const r = el.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, max), W = Math.max(1, Math.round(r.width * d)), H = Math.max(1, Math.round(r.height * d)); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } return d; };
 let ins = { t: 0, r: 0, b: 0, l: 0 };
 const size = () => { const s = getComputedStyle($('probe')); ins = { t: parseFloat(s.paddingTop) || 0, r: parseFloat(s.paddingRight) || 0, b: parseFloat(s.paddingBottom) || 0, l: parseFloat(s.paddingLeft) || 0 }; dpr = fit(cv, view); vw = cv.width; vh = cv.height; fdpr = fit(fd, view, Math.min(cap, 1.25)); image = 0; };
@@ -33,7 +33,7 @@ function demo(f, list, gap = 80) {
 }
 
 // --- Navigation
-const show = s => { screen = app.dataset.screen = s; G.fighting = s === 'fight'; if (s !== 'fight') { $('big').textContent = ''; $('tip').textContent = ''; } };
+const show = s => { screen = app.dataset.screen = s; G.fighting = s === 'fight'; if (s !== 'fight') G.geantEveil = 0; if (s !== 'fight') { $('big').textContent = ''; $('tip').textContent = ''; } };
 const modal = html => { app.classList.toggle('modal', !!html); $('card').innerHTML = html || ''; $('modal').scrollTop = 0; $('card').querySelector('button.main')?.focus({ preventScroll: true }); };
 addEventListener('click', e => { if (e.target.closest('button')) G.sfx('ui'); });
 addEventListener('pointerdown', () => { try { window.focus(); } catch {} });
@@ -97,17 +97,17 @@ function begin(en) {
   else if (cfg.mode === 'train') J.push({ ch: chars[cfg.ch[1] < 0 ? rand([me]) : cfg.ch[1]], nom: 'Mannequin' });
   else if (cfg.mode === 'melee') { const u = [me]; for (let i = 0; i < 3; i++) { const k = rand(u); u.push(k); J.push(bot(k, cfg.lv)); } }
   else {
-    const n = serie.n, lv = clamp(cfg.lv - 1 + (n > 1 ? 1 : 0) + (n > 3 && cfg.lv ? 1 : 0), 0, 2); st = stages[(n + (serie.dep ??= R() * 6 | 0)) % 6];
+    const n = serie.n, lv = clamp(cfg.lv - 1 + (n > 1 ? 1 : 0) + (n > 3 && cfg.lv ? 1 : 0), 0, 2); st = stages[(n + (serie.dep ??= R() * stages.length | 0)) % stages.length];
     J.push(bot(serie.foes[n], lv, { stocks: n === 4 ? 2 : 3, team: 1 })); if (n === 4) J.push(bot(serie.foes[0], lv, { stocks: 2, team: 1 }));
   }
-  w = G.world(st, J, en?.J ? { rs: en.rs, limit: en.limite * 60, eq: en.eq } : en ? { rs: en.rs } : cfg.mode === 'train' ? { train: 1 } : {}); G.scenery(st);
+  G.arene = st.id; w = G.world(st, J, en?.J ? { rs: en.rs, limit: en.limite * 60, eq: en.eq } : en ? { rs: en.rs } : cfg.mode === 'train' ? { train: 1 } : {}); G.scenery(st);
   w.F.forEach((f, i) => { f.dup = w.F.slice(0, i).some(o => o.ch === f.ch); });
-  annonce = null; fx = []; intro = en?.J ? 0 : cfg.mode === 'train' ? 1 : 150; paused = ended = slow = 0; shake = flash = 0; cam = { x: 0, y: -150, z: vw / 1700 }; G.resetPad(); show('fight'); if (w.F.length > 2 && app.classList.contains('touch')) cap = Math.min(cap, w.F.length > 4 ? 1.25 : 1.5); size();
+  annonce = null; fx = []; intro = en?.J ? 0 : cfg.mode === 'train' ? 1 : 150; paused = ended = slow = 0; shake = flash = 0; cam = { x: 0, y: -150, z: vw / 1700 }; G.resetPad(); show('fight'); cap = caps[w.F.length] ||= app.classList.contains('touch') && w.F.length > 2 ? w.F.length > 4 ? 1.25 : 1.5 : 2; lent = 0; size();
   $('hud').className = J.length > 4 ? 'four six' : J.length > 2 ? 'four' : ''; $('coach').textContent = '';
   $('hud').innerHTML = w.F.map((f, i) => `<div class="pl" style="--c:${teint(f)}"><strong></strong><span></span><u></u></div>`).join('');
   const gb = document.createElement('div'); gb.className = 'geant'; gb.innerHTML = '<span></span><u></u>'; const el = [...$('hud').children]; el[(el.length >> 1) - 1].after(gb); hud.g = gb; hud.s = '';
   w.F.forEach((f, i) => { f.el = el[i]; f.el.prepend(faceTag(chars.indexOf(f.ch))); f.seen = ''; });
-  if (w.train) { tipT = 0; $('tip').textContent = ''; } else { $('tip').textContent = app.classList.contains('touch') ? 'Casse le sol avec tes Spé pour réveiller le géant de l’arène' : cfg.mode === 'deux' ? 'J1 : ZQSD (WASD) + F, G, H, R, T · J2 : flèches + K, L, M, O, P' : 'Flèches ou ZQSD · Attaque J · Spé K · Esquive L · Ultime I · Arme U. Casse le sol pour réveiller le géant !'; tipT = 330; }
+  if (w.train) { tipT = 0; $('tip').textContent = ''; } else if (en?.moi < 0) $('tip').textContent = ''; else { $('tip').textContent = app.classList.contains('touch') ? 'Casse le sol avec tes Spé pour réveiller le géant de l’arène' : cfg.mode === 'deux' ? 'J1 : ZQSD (WASD) + F, G, H, R, T · J2 : flèches + K, L, M, O, P' : 'Flèches ou ZQSD · Attaque J · Spé K · Esquive L · Ultime I · Arme U. Casse le sol pour réveiller le géant !'; tipT = 330; }
 }
 const offY = () => (vh > vw ? ins.t * .5 : 0) * dpr;
 // Écriture d'un combo sous forme de touches
@@ -122,12 +122,12 @@ function coach() {
 const col = d => { const S = [[0, [255, 255, 255]], [45, [255, 224, 90]], [90, [255, 138, 40]], [140, [255, 58, 58]], [220, [150, 20, 60]]]; let i = 0; while (i < 3 && d > S[i + 1][0]) i++; const t = clamp((d - S[i][0]) / (S[i + 1][0] - S[i][0]), 0, 1); return `rgb(${S[i][1].map((v, k) => lerp(v, S[i + 1][1][k], t) | 0)})`; };
 function hud() {
   const hw = $('hud').offsetWidth; if (hw !== hud.w) { hud.w = hw; $('view').style.setProperty('--hw', hw / 2 + 'px'); }
-  { const s = Math.max(0, Math.ceil((w.limit - w.t) / 60)), t = (w.G ? 'Réveil !' : G.geants[w.stage.id]) + (w.train ? '' : ` ${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`), g = w.G ? 1 : w.colere / 100; if (t + g !== hud.s) { hud.s = t + g; hud.g.firstChild.textContent = t; hud.g.style.setProperty('--g', g); hud.g.classList.toggle('eveil', !!w.G); } }
+  G.geantEveil = !!w.G; { const s = Math.max(0, Math.ceil((w.limit - w.t) / 60)), t = (w.G ? 'Réveil !' : G.geants[w.stage.id]) + (w.train ? '' : ` ${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`), g = w.G ? 1 : w.colere / 100; if (t + g !== hud.s) { hud.s = t + g; hud.g.firstChild.textContent = t; hud.g.style.setProperty('--g', g); hud.g.classList.toggle('eveil', !!w.G); } }
   for (const f of w.F) {
     const u = Math.round(f.ult); if (u !== f.vu) { f.vu = u; f.el.style.setProperty('--u', u / 100); f.el.classList.toggle('plein', u >= 100); if (f === moi()) { const b = $('btns').querySelector('[data-b=ult]'); b.style.setProperty('--u', u / 100); b.classList.toggle('plein', u >= 100); if (u >= 100 && !w.train) G.sfx('pret'); } }
     const k = Math.round(f.dmg) + '|' + f.stocks + '|' + f.wi; if (k === f.seen) continue;
     const up = +f.seen.split('|')[0] < f.dmg; f.seen = k; const s = f.el.querySelector('strong'); s.textContent = f.stocks > 0 ? Math.round(f.dmg) + '\u00a0%' : 'K.O.'; s.style.color = col(f.dmg);
-    f.el.querySelector('span').innerHTML = `${f.nom}${w.train ? '' : [0, 1, 2].map(i => `<i class="${i < f.stocks ? '' : 'off'}"></i>`).join('')}`; f.el.classList.toggle('out', f.stocks <= 0);
+    f.el.querySelector('span').innerHTML = `${ech(f.nom)}${w.train ? '' : [0, 1, 2].map(i => `<i class="${i < f.stocks ? '' : 'off'}"></i>`).join('')}`; f.el.classList.toggle('out', f.stocks <= 0);
     if (up) { f.el.classList.remove('hurt'); void f.el.offsetWidth; f.el.classList.add('hurt'); }
   }
 }
@@ -344,7 +344,7 @@ function recuNet(e) {
   etatLien(); if (e.avec !== N.sid) return;
   // L'hôte lance dès que les deux sont prêts, et l'invité suit avec les mêmes réglages.
   if (N.hote && N.ok === N.n + 1 && e.ok === N.n + 1) lancerNet({ n: N.n + 1, rs: R() * 2147483647 | 0, st: cfg.stage, c: [[cfg.ch[0], cfg.ar[0]], [e.ch, e.ar]] });
-  else if (!N.hote && e.m && e.m.n === N.n + 1 && entier(e.m.st, 6) && Number.isInteger(e.m.rs) && Array.isArray(e.m.c) && e.m.c.length === 2 && e.m.c.every(c => Array.isArray(c) && entier(c[0], 6) && entier(c[1], 3))) lancerNet(e.m);
+  else if (!N.hote && e.m && e.m.n === N.n + 1 && entier(e.m.st, stages.length) && Number.isInteger(e.m.rs) && Array.isArray(e.m.c) && e.m.c.length === 2 && e.m.c.every(c => Array.isArray(c) && entier(c[0], 6) && entier(c[1], 3))) lancerNet(e.m);
 }
 function lancerNet(m) { const N = net; N.m = m; N.n = m.n; N.attend = 0; N.env = -1; begin(m); N.s = G.duo(w, N.i); envoiEtat(); }
 function pret() { net.ok = net.n + 1; modal('<h2>Tu es prêt</h2><p>On attend l’autre joueur.</p><div class="acts"><button data-a="netsel">Modifier mon choix</button><button data-a="netquit">Quitter la partie</button></div>'); envoiEtat(); if (net.lui) recuNet(net.lui); }
@@ -363,9 +363,9 @@ const NOMM = { '1v1': 'Tournoi 1 contre 1', '2v2': 'Tournoi 2 contre 2', '3v3': 
 const ech = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt()};`);
 function choixMulti(mode, err) {
   const T = mode !== '3v3', C = G.dansClaude();
-  modal(`<h2>${T ? 'Tournoi' : '3 contre 3'}</h2>${err ? `<p class="err">${ech(err)}</p>` : ''}${T ? '<div class="seg" id="format"></div>' : ''}<p>${{ '1v1': 'Huit combattants, trois tours, un seul champion.', '2v2': 'Quatre équipes de deux, deux tours.', '3v3': 'Deux équipes de trois dans la même arène.' }[mode]} ${C ? 'Ici, tu joues avec des bots. Pour jouer avec de vrais joueurs, va sur ' + G.SITE.slice(8) + '.' : 'Des bots prennent les places vides.'}</p><div class="acts">${C ? '' : '<button class="main" data-a="mpublic">Jouer en ligne</button><button data-a="mamis">Entre amis, avec un code</button>'}<button ${C ? 'class="main" ' : ''}data-a="mseul">Seul avec des bots</button><button data-a="close">Retour</button></div>${C ? '' : '<form id="fcode"><label for="code">Tu as un code ?</label><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ABCDEF"><button>Rejoindre</button></form>'}`);
+  modal(`<h2>${T ? 'Tournoi' : '3 contre 3'}</h2>${err ? `<p class="err">${ech(err)}</p>` : ''}${T ? '<div class="seg" id="format"></div>' : ''}<p>${{ '1v1': 'Huit combattants, trois tours, un seul champion.', '2v2': 'Quatre équipes de deux, deux tours.', '3v3': 'Deux équipes de trois dans la même arène.' }[mode]} ${C ? 'Ici, tu joues avec des bots. Pour jouer avec de vrais joueurs, va sur ' + G.SITE.slice(8) + '.' : 'Des bots prennent les places vides.'}</p><div class="acts">${C ? '' : '<button class="main" data-a="mpublic">Jouer en ligne</button><button class="amis" data-a="mamis">Créer un code pour mes amis</button>'}<button ${C ? 'class="main" ' : ''}data-a="mseul">Seul avec des bots</button><button data-a="close">Retour</button></div>${C ? '' : '<form id="fcode"><label for="code">Un ami t’a donné un code ?</label><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ABCDEF"><button>Rejoindre</button></form>'}`);
   vise = { mode }; if (T) seg($('format'), ['1 contre 1', '2 contre 2'], +(mode === '2v2'), k => { cfg.format = ['1v1', '2v2'][k]; save(); choixMulti(cfg.format); });
-  if (!C) $('fcode').onsubmit = e => { e.preventDefault(); const c = G.lireCodeSalon($('code').value); if (c) viser({ code: c }); else { $('code').focus(); $('fcode').firstChild.textContent = 'Le code a 6 lettres ou chiffres'; } };
+  if (!C) $('fcode').onsubmit = e => { e.preventDefault(); const c = G.lireCodeSalon($('code').value); if (c) viser({ code: c }); else if (G.lireCode($('code').value)) rejoindre(G.lireCode($('code').value)); else { $('code').focus(); $('fcode').firstChild.textContent = 'Le code a 6 lettres ou chiffres'; } };
 }
 // On choisit d'abord son combattant, puis on entre dans le salon.
 function viser(o) { fermerGroupe(); vise = o; modal(''); cfg.mode = 'multi'; openSelect(); }
@@ -386,7 +386,7 @@ function fermerGroupe() { if (!grp) return; const N = grp; clearInterval(N.T); g
 function retourSalon() { app.classList.remove('spectateur'); modal(''); w = null; podium = null; ended = paused = 0; big(''); $('tip').textContent = ''; show('salon'); dessinerSalon(); }
 const TOURS = ['Finale', 'Demi-finales', 'Quarts de finale'];
 function dessinerSalon() {
-  const N = grp, L = N.L, mode = L?.mode || N.o.mode, M = G.MODES[mode], S = $('salon'); S.querySelector('h2').textContent = NOMM[mode] || 'Salon'; S.dataset.mode = mode || '';
+  const N = grp, L = N.L, mode = L?.mode || N.o.mode, M = G.MODES[mode], S = $('salon'); S.querySelector('h2').textContent = NOMM[mode] || 'Salon'; S.dataset.mode = mode || ''; const cl = L?.code && !N.o.seul ? L.code : ''; $('scode').hidden = !cl; $('scode').lastChild.textContent = cl; $('scode').setAttribute('aria-label', 'Code ' + cl + ', copier');
   if (!L) { $('tableau').innerHTML = ''; $('sacts').innerHTML = ''; $('sinfo').textContent = 'Connexion…'; return; }
   const moiE = L.moi / M.eq | 0, salle = L.phase === 'salle', nT = M.tours;
   const place = i => { const p = L.P[i]; if (!p) return salle ? `<button class="libre" data-q="${i}">Place libre</button>` : '<div class="libre">?</div>'; return `<div class="qui${i === L.moi ? ' moi' : ''}${p.la ? '' : ' loin'}" data-ch="${p.ch}"><b>${i === L.moi ? 'Toi' : ech(p.nom)}</b>${p.bot ? '' : i === L.moi ? '' : p.la ? '<i>joueur</i>' : '<i>absent</i>'}</div>`; };
@@ -395,20 +395,20 @@ function dessinerSalon() {
   let h = ''; for (let t = 0; t < nT; t++) { const n = L.P.length / M.eq / 2 ** (t + 1), T = L.T[t]; h += `<div class="tour">${nT > 1 ? `<h3>${TOURS[nT - 1 - t]}</h3>` : ''}${Array.from({ length: n }, (_, i) => T ? duel(T[i], T[i].a, T[i].b) : t === 0 ? duel(null, i * 2, i * 2 + 1) : duel(null)).join('')}</div>`; }
   if (nT > 1) h += `<div class="tour champ"><h3>Champion</h3>${L.champ >= 0 ? equipe(L.champ, null, 'or') : '<div class="eq or"><div class="libre">?</div></div>'}</div>`;
   $('tableau').innerHTML = h; for (const q of $('tableau').querySelectorAll('.qui')) q.prepend(faceTag(+q.dataset.ch));
-  const b = []; if (salle && L.code && !N.o.seul) b.push(`<button data-s="lien">${navigator.share ? 'Envoyer le lien' : 'Copier le lien'}</button>`); if (salle && L.code && L.chef) b.push('<button class="main" data-s="lancer">Lancer</button>'); if (L.phase === 'fin') b.push(L.code ? L.chef ? '<button class="main" data-s="encore">Rejouer</button>' : '' : '<button class="main" data-s="rejouer">Rejouer</button>');
+  const b = [], solo = salle && !L.code && L.P.filter(p => p && !p.bot).length < 2; S.classList.toggle('solo', !!solo); if (solo) b.push('<button class="main" data-s="inviter">Inviter avec un code</button>'); if (salle && L.code && !N.o.seul) b.push(`<button data-s="lien">${navigator.share ? 'Envoyer le lien' : 'Copier le lien'}</button>`); if (salle && L.code && L.chef) b.push('<button class="main" data-s="lancer">Lancer</button>'); if (L.phase === 'fin') b.push(L.code ? L.chef ? '<button class="main" data-s="encore">Rejouer</button>' : '' : '<button class="main" data-s="rejouer">Rejouer</button>');
   $('sacts').innerHTML = b.join(''); compteSalon();
 }
 function compteSalon() {
   const N = grp, L = N.L; if (!L) return; const s = Math.max(0, Math.ceil((N.fin - performance.now()) / 1000)), M = G.MODES[L.mode], n = L.P.filter(p => p && !p.bot).length, mien = L.moi / M.eq | 0; let t;
-  if (L.phase === 'salle') t = L.code ? (N.o.seul ? '' : `Code du salon : ${L.code}. `) + (L.chef ? 'Touche une place libre pour changer. Des bots prendront le reste.' : 'Le chef du salon va lancer la partie.') : `${n} joueur${n > 1 ? 's' : ''} sur ${L.P.length}. Départ dans ${s} s, des bots prennent les places vides.`;
+  if (L.phase === 'salle') t = L.code ? (L.chef ? (N.o.seul || n > 1 ? '' : 'Envoie le code à tes amis. ') + 'Touche une place libre pour changer. Des bots prendront le reste.' : 'La personne qui a créé le salon va lancer la partie.') : n < 2 ? `Personne d’autre pour l’instant. Invite tes amis avec un code, ou commence avec des bots dans ${s} s.` : `${n} joueur${n > 1 ? 's' : ''} sur ${L.P.length}. Départ dans ${s} s, des bots prennent les places vides.`;
   else if (L.phase === 'fin') t = L.champ === mien ? (M.eq > 1 ? 'Ton équipe gagne, bravo !' : 'Tu es le champion, bravo !') : 'Victoire de ' + Array.from({ length: M.eq }, (_, k) => L.P[L.champ * M.eq + k].nom).join(' et ') + '.';
   else { const m = L.T[L.tour].find(m => m.a === mien || m.b === mien), perdu = !m || m.win >= 0 && (m.win ? m.b : m.a) !== mien; t = perdu ? 'Tu es éliminé. Tu peux regarder les combats en cours.' : m.win >= 0 ? 'Tu passes au tour suivant !' : 'Ton combat va commencer.'; if (L.fin) t += ` Prochain tour dans ${s} s.`; else if (m?.win >= 0 || perdu) t += ' Les autres combats se terminent.'; }
   if ($('sinfo').textContent !== t) $('sinfo').textContent = t;
 }
-$('squitter').onclick = () => quitterNet();
+$('squitter').onclick = () => quitterNet(); $('scode').onclick = () => { const m = $('scode').firstChild; copier(grp.L.code, m); setTimeout(() => { m.textContent = 'Code'; }, 1500); };
 $('salon').addEventListener('click', e => {
   const b = e.target.closest('button'), N = grp; if (!b || !N?.L) return; const { q, v, s } = b.dataset;
-  if (q) N.r.dire('Q', +q); else if (v) N.r.dire('V', +v); else if (s === 'lancer') N.r.dire('D', 0); else if (s === 'encore') N.r.dire('N', 0); else if (s === 'rejouer') entrerMulti({ mode: N.L.mode, seul: N.o.seul });
+  if (q) N.r.dire('Q', +q); else if (v) N.r.dire('V', +v); else if (s === 'lancer') N.r.dire('D', 0); else if (s === 'inviter') entrerMulti({ mode: N.L.mode, cree: 1 }); else if (s === 'encore') N.r.dire('N', 0); else if (s === 'rejouer') entrerMulti({ mode: N.L.mode, seul: N.o.seul });
   else if (s === 'lien') partager('#salon-' + N.L.code, 'Rejoins mon salon brawFaFa, code ' + N.L.code, b);
 });
 // Le nom des autres joueurs, écrit une fois dans une petite image
@@ -495,11 +495,11 @@ function loop(t) {
   let d = Math.min(100, t - last); last = t;
   if (Math.abs(d - 16.7) < 2.5) d = 1000 / 60; // les petits écarts d'horloge feraient sauter ou doubler une image
   // Si l'appareil peine, on baisse la définition de l'image plutôt que la fluidité.
-  if (screen === 'fight' && !paused) { lent = d > 24 ? lent + 1 : Math.max(0, lent - .5); if (lent > 24 && cap > 1) { cap = Math.max(1, cap - .25); lent = 0; size(); } }
+  if (screen === 'fight' && !paused) { lent = d > 24 ? lent + 1 : Math.max(0, lent - .5); if (lent > 24 && cap > 1) { cap = caps[w.F.length] = Math.max(1, cap - .25); lent = 0; size(); } }
   if (slow > 0) { slow -= d / 16.7; d *= .3; }
   acc += d; let n = 0; while (acc >= 1000 / 60 && n++ < 5) { acc -= 1000 / 60; tick(); } if (n > 5) acc = 0;
   if (!n) return;
-  const st = G.padStart(); if (st && !sp) { if (paused) $('card').querySelector('[data-a=play]')?.click(); else pause(); } sp = st;
+  const st = G.padStart(); if (st && !sp) { if (app.classList.contains('modal')) $('card').querySelector('[data-a=play]')?.click(); else pause(); } sp = st;
   if (screen === 'select') preview(); else if (!paused && !ended) render();
   if (podium && ended) { const c = $('pod'); if (c) { fit(c); const x = c.getContext('2d'), z = c.height / 128; x.setTransform(1, 0, 0, 1, 0, 0); G.backdrop(x, w.stage, { x: 0, y: 0, z: 1 }, c.width, c.height); x.setTransform(z, 0, 0, z, c.width / 2, c.height * .95); G.fighter(x, podium); } }
 }

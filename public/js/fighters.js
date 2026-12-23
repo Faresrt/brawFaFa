@@ -188,7 +188,7 @@ G.stats = (ch, a) => {
 };
 
 // Le géant de chaque arène : il se réveille quand le sol a trop souffert, et se bat pour celui qui l'a réveillé.
-G.geants = { kites: 'Le Dragon', baleine: 'La Baleine', forge: 'Le Titan', abysses: 'La Méduse', toits: 'Le Train céleste', orbite: 'La Lune éclatée' };
+G.geants = { kites: 'Le Dragon', baleine: 'La Baleine', forge: 'Le Titan', abysses: 'La Méduse', toits: 'Le Train céleste', orbite: 'La Lune éclatée', neige: 'Le Yéti', canyon: 'Le Bison', neon: 'Le Mécha' };
 
 // Les arènes : x = centre, y = dessus, s = bloc plein (sinon plateforme traversable), mx/my = va-et-vient, sp = vitesse.
 // pl : blocs. s = plein, avec des dalles qui se cassent ; sinon plateforme qu'on traverse par en dessous.
@@ -213,5 +213,14 @@ G.stages = [
   { id: 'orbite', nom: 'L’Orbite brisée', B: { x: 1360, up: -1020, dn: 680 }, sp: [-150, 250, -640, 640],
     pl: [{ x: 0, y: 0, w: 960, h: 140, s: 1 }, { x: -690, y: -110, w: 300, h: 110, s: 1 }, { x: 690, y: -170, w: 300, h: 110, s: 1 }, { x: -330, y: -250, w: 180, h: 18, mx: 170, sp: .011 }, { x: 330, y: -330, w: 180, h: 18, mx: 170, sp: .011 }],
     bu: [[[-440, 0], [-350, -66], [-260, -92], [-130, 0]], [[60, 0], [150, -36], [230, -36], [300, 0]]] },
+  { id: 'neige', nom: 'Les Cimes du Yéti', B: { x: 1680, up: -1080, dn: 700 }, sp: [-240, 240, -800, 640],
+    pl: [{ x: 0, y: 0, w: 2140, h: 150, s: 1 }, { x: -890, y: -140, w: 330, h: 140, s: 1 }, { x: -470, y: -285, w: 220, h: 18 }, { x: 60, y: -250, w: 210, h: 18, mx: 300, sp: .007 }, { x: 560, y: -300, w: 230, h: 18 }, { x: 880, y: -170, w: 220, h: 18, my: 46, sp: .013 }],
+    bu: [[[-725, -140], [-600, -122], [-440, -36], [-350, 0]], [[190, 0], [320, -58], [480, -118], [600, -126], [740, -84], [880, -24], [960, 0]]] },
+  { id: 'canyon', nom: 'Canyon Mustang', B: { x: 1480, up: -1040, dn: 700 }, sp: [-280, 330, -820, 620],
+    pl: [{ x: -580, y: 0, w: 820, h: 170, s: 1 }, { x: 620, y: -30, w: 780, h: 170, s: 1 }, { x: 860, y: -170, w: 300, h: 140, s: 1 }, { x: 30, y: -16, w: 330, h: 18 }, { x: 40, y: -235, w: 190, h: 18, mx: 210, sp: .01 }, { x: -640, y: -270, w: 240, h: 18 }, { x: 480, y: -320, w: 210, h: 18 }],
+    bu: [[[-930, 0], [-840, -72], [-730, -112], [-600, -104], [-470, -44], [-380, 0]]] },
+  { id: 'neon', nom: 'Néo-Cité 2199', B: { x: 1520, up: -1060, dn: 700 }, sp: [-200, 200, -560, 560],
+    pl: [{ x: 0, y: 0, w: 1280, h: 150, s: 1 }, { x: -900, y: -80, w: 340, h: 130, s: 1 }, { x: 900, y: -150, w: 340, h: 130, s: 1 }, { x: -430, y: -230, w: 200, h: 18, my: 70, sp: .014 }, { x: 0, y: -290, w: 250, h: 18 }, { x: 460, y: -300, w: 200, h: 18, mx: 130, sp: .012 }],
+    bu: [[[-370, 0], [-250, -80], [-120, -92], [120, -92], [250, -80], [370, 0]]] },
 ];
 }

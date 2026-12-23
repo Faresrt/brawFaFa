@@ -73,7 +73,7 @@ function repousse(w) {
   if (ch) refaire(w);
 }
 // --- Le géant de l'arène. Deux familles : il traverse l'écran (dragon, train), ou il frappe des colonnes annoncées au sol.
-const GEANT = { kites: { sweep: 1, v: 25, r: 78 }, toits: { sweep: 1, v: 31, r: 52, sol: 1 }, baleine: { n: 5, pas: 22, r: 62, warn: 40 }, abysses: { n: 5, pas: 20, r: 56, warn: 38 }, forge: { n: 3, pas: 40, r: 104, warn: 46, casse: 3 }, orbite: { n: 7, pas: 15, r: 76, warn: 40, casse: 1 } };
+const GEANT = { kites: { sweep: 1, v: 25, r: 78 }, toits: { sweep: 1, v: 31, r: 52, sol: 1 }, baleine: { n: 5, pas: 22, r: 62, warn: 40 }, abysses: { n: 5, pas: 20, r: 56, warn: 38 }, forge: { n: 3, pas: 40, r: 104, warn: 46, casse: 3 }, orbite: { n: 7, pas: 15, r: 76, warn: 40, casse: 1 }, neige: { n: 6, pas: 20, r: 68, warn: 40, casse: 1 }, canyon: { sweep: 1, v: 28, r: 74, sol: 1 }, neon: { n: 6, pas: 18, r: 62, warn: 38, casse: 1 } };
 G.GEANT = GEANT;
 function reveil(w, f) { w.colere = 0; f.S.geants++; w.G = { id: w.stage.id, own: f, team: f.team, t: 0, S: [], hit: [], dir: alea(w) < .5 ? 1 : -1, y: -60 }; w.ev.push({ k: 'geant', f, id: w.stage.id }); }
 G.reveil = reveil;
@@ -346,11 +346,16 @@ function move(w, f) {
     }
   }
 }
+// Départage au temps écoulé ou quand les derniers tombent ensemble : les vies de tout le camp, puis ses dégâts.
+function premier(w) {
+  const T = {}; for (const f of w.F) { const t = T[f.team] ||= { t: f.team, v: 0, d: 0 }; t.v += f.stocks; t.d += f.dmg; }
+  return Object.values(T).sort((a, b) => b.v - a.v || a.d - b.d || a.t - b.t)[0].t;
+}
 function ko(w, f) {
   const by = f.byT > 0 ? w.F[f.by] : null;
-  if (by) by.S.ko++; f.S.chutes++;
-  if (!w.train) f.stocks--;
-  w.ev.push({ k: 'ko', x: clamp(f.x, -w.B.x, w.B.x), y: clamp(f.y, w.B.up, w.B.dn), f, by });
+  // Une chute après la fin du combat ne compte plus.
+  if (!w.over) { if (by) by.S.ko++; f.S.chutes++; if (!w.train) f.stocks--; }
+  w.ev.push({ k: 'ko', fin: w.over ? 1 : 0, x: clamp(f.x, -w.B.x, w.B.x), y: clamp(f.y, w.B.up, w.B.dn), f, by });
   f.st = 'ko'; f.t = 0; f.a = null; f.stun = 0; f.vx = f.vy = 0; f.gr = null;
 }
 function respawn(w, f) {
@@ -412,8 +417,8 @@ G.step = (w, inputs) => {
   shots(w); if (w.U) ulti(w); if (w.G) geant(w); repousse(w);
   if (!w.over && !w.train) {
     const teams = [...new Set(w.F.filter(f => f.stocks > 0).map(f => f.team))];
-    if (teams.length <= 1) { w.over = 1; w.win = teams[0] ?? w.F[0].team; }
-    else if (w.t >= w.limit) { w.over = 1; w.time = 1; w.win = [...w.F].sort((a, b) => b.stocks - a.stocks || a.dmg - b.dmg)[0].team; }
+    if (teams.length <= 1) { w.over = 1; w.win = teams[0] ?? premier(w); }
+    else if (w.t >= w.limit) { w.over = 1; w.time = 1; w.win = premier(w); }
   } else if (w.over) w.over++;
 };
 }

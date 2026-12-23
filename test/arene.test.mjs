@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import '../public/js/arene.js';
@@ -10,7 +11,7 @@ const banc = (regles = {}) => {
   const entre = (j, o = {}) => {
     const H = {}, s = { readyState: 1, recu: [], code: 0, send(m) { s.recu.push(m); }, close(c) { if (s.readyState !== 1) return; s.readyState = 3; s.code = c; H.close?.(); }, addEventListener(k, f) { H[k] = f; }, dit(l, v) { H.message({ data: l + (v === undefined ? '' : JSON.stringify(v)) }); } };
     s.tous = l => s.recu.filter(m => m[0] === l).map(m => JSON.parse(m.slice(1))); s.der = l => s.tous(l).at(-1);
-    A.brancher(s); s.dit('J', { m: '3v3', nom: j, ch: 1, ar: 0, j: 'jeton' + j.replace(/[^a-z]/gi, '') + 'x', ...o }); return s;
+    A.brancher(s); s.dit('J', { v: globalThis.G.VERSION, m: '3v3', nom: j, ch: 1, ar: 0, j: 'jeton' + j.replace(/[^a-z]/gi, '') + 'x', ...o }); return s;
   };
   return { A, avance, entre, combat(s) { return s.der('G'); }, jouer(s, n, f = 0) { s.dit('I', [s.der('G').id, f, Array(n).fill(264)]); } };
 };
@@ -55,4 +56,10 @@ test('départs, abus et ménage', () => {
   const y = b.entre('Léo'); b.avance(31e3); y.dit('I', [y.der('G').id, 0, Array(200).fill(1)]); y.dit('I', [y.der('G').id, 200, Array(200).fill(1)]); y.dit('I', [y.der('G').id, 400, Array(200).fill(1)]); y.dit('I', [y.der('G').id, 260, [99999]]); y.dit('R', [y.der('G').id, 7]);
   assert.equal(y.der('L').phase, 'jeu'); y.close(1006); b.avance(200e3); assert.equal(b.A.salons.size, 0); assert.equal(b.entre('Léo', { rep: 1 }).der('X').t, 'fini');
   const z = b.entre('<b>Zed</b>'); assert.equal(z.der('L').P[0].nom, 'bZedb'); for (let i = 0; i < 130; i++) z.dit('P'); assert.equal(z.code, 1008);
+});
+
+test('le nombre d’arènes tirées au sort suit la liste du jeu, et une ancienne version est refusée', async () => {
+  const lire = f => readFile(new URL('../public/js/' + f, import.meta.url), 'utf8'), [a, f] = [await lire('arene.js'), await lire('fighters.js')];
+  assert.equal(+a.match(/ARENES = (\d+)/)[1], f.slice(f.indexOf('G.stages = [')).match(/{ id: '/g).length);
+  const b = banc(), x = b.entre('Ana', { v: 1 }); assert.equal(x.der('X').t, 'salut');
 });

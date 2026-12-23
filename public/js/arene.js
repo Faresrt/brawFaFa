@@ -3,7 +3,7 @@
 // qui ont send(), close() et readyState, comme un WebSocket.
 //
 // Messages reçus, une lettre puis du JSON :
-//   J{m,c,cree,nom,ch,ar,j,id,a}  entrer : mode, code, créer un salon privé, combattant, arme, jeton, et combat en cours
+//   J{v,m,c,cree,nom,ch,ar,j,id,a}  entrer : mode, code, créer un salon privé, combattant, arme, jeton, et combat en cours
 //   Q n   changer de place        D  lancer (salon privé, par son chef)      N  recommencer (idem)
 //   I[id,f,touches]  touches      R[id,gagnant]  résultat     V id  regarder un combat     P t  heure     B  partir
 // Messages envoyés :
@@ -15,7 +15,10 @@ const MODES = { '1v1': { places: 8, eq: 1, tours: 3, vies: 2, limite: 150 }, '2v
 // Ordre dans lequel les arrivants prennent place : d'abord loin les uns des autres dans le tableau, avec leur équipe au complet.
 const ORDRE = { '1v1': [0, 4, 2, 6, 1, 5, 3, 7], '2v2': [0, 1, 4, 5, 2, 3, 6, 7], '3v3': [0, 3, 1, 4, 2, 5] };
 G.MODES = MODES;
+// À augmenter dès que les règles du combat ou les arènes changent : deux versions différentes ne peuvent pas jouer ensemble.
+const VERSION = G.VERSION = 3;
 const REGLES = { attente: 25e3, rallonge: 6e3, plein: 3e3, entre: 7e3, avant: 4e3, absent: 5e3, seul: 45e3, oubli: 60e3, salons: 200, taille: 8192, parSeconde: 120 };
+const ARENES = 9; // autant que G.stages (js/fighters.js)
 const LETTRES = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 G.creerArenes = (regles = {}, H = {}) => {
@@ -51,7 +54,7 @@ G.creerArenes = (regles = {}, H = {}) => {
     const t0 = heure() + R.avant;
     for (const m of S.T[S.tour]) {
       m.Q = membres(S, m); if (!m.Q.some(i => la(S.P[i]))) { m.win = tire(2); continue; }
-      m.joue = 1; m.t0 = t0; m.rs = tire(2 ** 31); m.st = tire(6); m.L = m.Q.map(i => ({ i, D: [], bot: S.P[i].bot || !la(S.P[i]) ? 0 : -1, vu: t0 }));
+      m.joue = 1; m.t0 = t0; m.rs = tire(2 ** 31); m.st = tire(ARENES); m.L = m.Q.map(i => ({ i, D: [], bot: S.P[i].bot || !la(S.P[i]) ? 0 : -1, vu: t0 }));
       m.L.forEach((l, k) => { if (l.bot < 0) presenter(S, m, S.P[l.i].s, k); });
     }
     annoncer(S); surveiller(S); verifier(S);
@@ -113,7 +116,7 @@ G.creerArenes = (regles = {}, H = {}) => {
   const entier = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
   function entrer(s, d) {
     const non = t => { dire(s, 'X' + JSON.stringify({ t })); s.close(1008, t); };
-    if (!d || !entier(d.ch, 6) || !entier(d.ar, 3) || !/^[a-z0-9]{8,40}$/i.test(d.j) || !(d.c ? /^[A-Z0-9]{6}$/.test(d.c) : MODES[d.m])) return non('salut');
+    if (!d || d.v !== VERSION || !entier(d.ch, 6) || !entier(d.ar, 3) || !/^[a-z0-9]{8,40}$/i.test(d.j) || !(d.c ? /^[A-Z0-9]{6}$/.test(d.c) : MODES[d.m])) return non('salut');
     // Déjà dans un salon : on reprend sa place, même si la page a été rechargée.
     let S = jetons.get(d.j), i = S ? S.P.findIndex(p => p?.j === d.j) : -1;
     if (S && vivant(S) && i >= 0) {

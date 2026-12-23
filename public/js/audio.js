@@ -9,7 +9,7 @@ function init() {
   G.sound(on); next = ac.currentTime + .1; timer = setInterval(tick, 60);
 }
 for (const e of ['pointerup', 'keydown', 'click', 'touchend']) addEventListener(e, () => { try { init(); } catch { ac = null; } }, true);
-G.sound = o => { on = o; if (!ac) return; out.gain.value = on.s ? .55 : 0; mus.gain.value = on.m ? .2 : 0; };
+G.sound = o => { on = o; if (!ac) return; out.gain.value = on.s ? .55 : 0; mus.gain.value = on.m ? .24 : 0; };
 function tone(f0, f1, t, v, type = 'square', to = out, at = ac.currentTime) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + t); g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(.001, at + t); o.connect(g).connect(to); o.start(at); o.stop(at + t + .02); }
 function noise(f0, f1, t, v, type = 'lowpass', to = out, at = ac.currentTime) { const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nz; b.type = type; b.frequency.setValueAtTime(f0, at); b.frequency.exponentialRampToValueAtTime(Math.max(30, f1), at + t); g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(.001, at + t); s.connect(b).connect(g).connect(to); s.start(at, Math.random() * .5, t + .05); }
 const F = {
@@ -22,21 +22,49 @@ const F = {
   ui: () => tone(520, 700, .06, .14, 'triangle'), go: () => { tone(392, 392, .12, .25); tone(784, 784, .3, .22, 'square', out, ac.currentTime + .1); }, bip: () => tone(330, 330, .12, .2), win: () => [0, 4, 7, 12, 16].forEach((n, i) => tone(330 * 2 ** (n / 12), 330 * 2 ** (n / 12), .32, .2, 'triangle', out, ac.currentTime + i * .11)),
 };
 G.sfx = (n, v) => { if (ac && ac.state === 'running' && on.s) try { F[n](v); } catch {} };
-// Boucle rythmée de 4 mesures, plus dense en combat.
-const N = n => 55 * 2 ** (n / 12), B = [0, 0, 3, 5], RF = [12, 0, 15, 19, 0, 22, 19, 0, 24, 0, 22, 19, 0, 15, 17, 0];
+// Musique : un couplet et un refrain de huit mesures chacun. Calme et légère dans les menus, complète en combat,
+// avec une couche de plus quand le géant se réveille. Chaque arène a sa hauteur, son tempo et son timbre.
+const N = n => 55 * 2 ** (n / 12);
+const ACC = [[0, 3], [-4, 4], [3, 4], [-2, 4]], ACC2 = [[-4, 4], [-2, 4], [0, 3], [-5, 4]]; // [racine, tierce], une mesure chacun
+const lire = t => t.trim().split(/[\s|]+/).map(v => v === '.' ? null : +v);
+// Seize doubles croches par mesure ; les nombres sont des demi-tons au-dessus du la grave.
+const COUPLET = lire(`36 . . 36 . 39 . 43 . 41 . 39 . 36 . . | 41 . . 41 . 39 . 36 . 32 . 36 . 39 . . | 43 . . 43 . 46 . 48 . 46 . 43 . 39 . . | 41 . 43 . 41 . 38 . 34 . 38 . 41 . 43 .
+ | 36 . . 36 . 39 . 43 . 41 . 39 . 36 . . | 41 . . 41 . 44 . 48 . 44 . 41 . 39 . . | 43 . . 46 . 48 . 51 . 48 . 46 . 43 . . | 46 . 43 . 41 . 38 . 41 . 41 43 . 46 . .`);
+const REFRAIN = lire(`48 . . 48 . . 48 . 51 . . 48 . . 44 . | 46 . . 46 . . 46 . 50 . . 46 . . 43 . | 48 . . 51 . . 55 . 53 . 51 . 48 . . . | 47 . . 50 . . 52 . 50 . 47 . 43 . . .
+ | 48 . . 48 . . 48 . 51 . . 53 . . 51 . | 50 . . 50 . . 50 . 53 . . 55 . . 53 . | 55 . 53 . 51 . 48 . 51 . 48 . 46 . 43 . | 43 . 47 . 50 . 47 . 50 . 52 . 55 . 59 .`);
+// ton, tempo de combat, timbre du thème
+const STYLE = { kites: [0, 148, 'square'], baleine: [-2, 144, 'triangle'], forge: [-3, 152, 'sawtooth'], abysses: [-4, 142, 'triangle'], toits: [2, 150, 'square'], orbite: [-5, 146, 'sawtooth'], neige: [3, 148, 'triangle'], canyon: [-1, 156, 'square'], neon: [1, 152, 'sawtooth'] };
+let pompe, basse, echo, fort = 0;
+function brancher() {
+  // La grosse caisse creuse un instant le reste (pompe) ; le thème passe par un écho.
+  pompe = ac.createGain(); pompe.connect(mus); basse = ac.createBiquadFilter(); basse.type = 'lowpass'; basse.frequency.value = 900; basse.Q.value = 5; basse.connect(pompe);
+  echo = ac.createGain(); echo.connect(pompe); const d = ac.createDelay(1), r = ac.createGain(), f = ac.createBiquadFilter(); d.delayTime.value = .3; r.gain.value = .3; f.type = 'lowpass'; f.frequency.value = 2600; echo.connect(d); d.connect(f); f.connect(r); r.connect(d); r.connect(pompe);
+}
+function note(n, t, v, type, to, at, lie) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = N(n); if (lie) o.detune.value = lie; g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(v, at + .008); g.gain.setValueAtTime(v, at + t * .55); g.gain.exponentialRampToValueAtTime(.001, at + t); o.connect(g).connect(to); o.start(at); o.stop(at + t + .02); }
+function pas(at, dt, S, hot) {
+  const i = step % 16, m = (step >> 4) % 16, ref = m > 7, [r, tierce] = (ref ? ACC2 : ACC)[m % 4], [ton, , timbre] = S, b = r + ton, fin = m % 8 === 7, geant = hot && G.geantEveil;
+  // Batterie
+  if (i % 4 === 0 && !(fin && i > 11)) { tone(165, 42, .19, 1, 'sine', mus, at); pompe.gain.setValueAtTime(.35, at); pompe.gain.linearRampToValueAtTime(1, at + dt * 3.2); }
+  if (hot && (i === 7 || i === 10 && m % 2)) tone(150, 44, .13, .6, 'sine', mus, at);
+  if (i % 8 === 4) { noise(1900, 1500, .17, hot ? .75 : .4, 'bandpass', mus, at); tone(230, 150, .1, hot ? .4 : .2, 'triangle', mus, at); }
+  if (fin && i > 7 && hot) noise(1200 + i * 120, 1500, .08, .22 + (i - 8) * .05, 'bandpass', mus, at);
+  if (i % 4 === 2) noise(9000, 7000, .1, hot ? .34 : .16, 'highpass', mus, at); else if (hot) noise(10000, 8000, .03, i % 2 ? .13 : .2, 'highpass', mus, at);
+  if (hot && step % 128 === 0) noise(7000, 2500, 1.1, .4, 'highpass', mus, at);
+  // Basse en octaves, qui galope entre les coups de grosse caisse
+  if (hot ? i % 4 : [2, 3, 6, 10, 11, 14].includes(i)) note(b + (i % 4 === 2 ? 12 : 0), dt * .95, hot ? .6 : .42, 'sawtooth', basse, at);
+  // Accords plaqués à contretemps, puis arpège
+  if (i === 0 || i === 6 || i === 12) for (const [k, n] of [b + 24, b + 24 + tierce, b + 31].entries()) note(n, dt * (i ? 1.6 : 2.4), .15, 'sawtooth', pompe, at, k * 7 - 7);
+  if (hot || !ref) { const A = [0, tierce, 7, 12, 7, tierce, 12, 7]; if (hot || i % 2 === 0) note(b + 36 + A[(step + (i >> 3)) % 8] + (geant && i % 2 ? 12 : 0), dt * .8, geant ? .17 : .12, 'square', pompe, at); }
+  // Thème : en entier pendant le combat, à la moitié des notes et tout doux dans les menus
+  const T = ref ? REFRAIN : COUPLET, n = T[(m % 8) * 16 + i]; if (n === null || !hot && m % 4 > 1) return;
+  let l = 1; while (l < 4 && T[(m % 8) * 16 + i + l] === null) l++;
+  note(n + ton, dt * l * .95, hot ? .42 : .34, hot ? timbre : 'triangle', echo, at); if (hot) note(n + ton + (ref ? 12 : 0), dt * l * .9, ref ? .18 : .2, ref ? 'triangle' : timbre, echo, at, 9);
+}
 function tick() {
   if (ac.state !== 'running' || document.hidden) { next = ac.currentTime + .1; return; }
   if (next < ac.currentTime) next = ac.currentTime + .05;
-  while (next < ac.currentTime + .18) {
-    const i = step % 16, b = B[(step >> 4) % 4], hot = G.fighting;
-    if (on.m) {
-      if (i % 4 === 0) { tone(130, 40, .16, .9, 'sine', mus, next); }
-      if (i % 8 === 4) noise(2400, 900, .13, .5, 'bandpass', mus, next);
-      if (hot && i % 2) noise(8000, 6000, .035, .2, 'highpass', mus, next);
-      if ([0, 3, 6, 8, 11, 14].includes(i)) tone(N(b), N(b), .15, .55, 'sawtooth', mus, next);
-      const r = RF[(i + (step >> 5) % 2 * 4) % 16]; if (r && (hot || i % 4 === 0)) tone(N(r + b + 12), N(r + b + 12), .17, .2, hot ? 'square' : 'triangle', mus, next);
-    }
-    step++; next += 60 / (hot ? 138 : 112) / 4;
-  }
+  if (!pompe) brancher(); const hot = !!G.fighting; if (hot !== fort) { fort = hot; step = hot ? 0 : step >> 7 << 7; } // le combat commence sur le premier temps
+  const S = STYLE[G.arene] || STYLE.kites, dt = 60 / (hot ? S[1] + (G.geantEveil ? 8 : 0) : 122) / 4;
+  while (next < ac.currentTime + .18) { if (on.m) try { pas(next, dt, hot ? S : STYLE.kites, hot); } catch {} step++; next += dt; }
 }
 }
