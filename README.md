@@ -10,7 +10,8 @@ Jeu de combat de plateformes dans le navigateur, inspiré du principe de Brawlha
 - **Six grandes arènes en relief**, avec buttes, terrasses, îlots et plateformes mobiles.
 - **Des arènes qui se cassent.** Chaque dalle cassée remplit une jauge. Le joueur qui la termine réveille le géant du décor, qui attaque ses adversaires.
 - **Des modes solo et à deux** : duel, série de cinq combats, mêlée à quatre, deux joueurs sur le même clavier, entraînement.
-- **Des parties privées en ligne** : l'un crée la partie, l'autre entre son code à cinq caractères.
+- **Des tournois en ligne** à 1 contre 1 ou 2 contre 2, et un **3 contre 3**, ouverts à tous ou entre amis avec un code à six caractères. Des bots prennent les places vides, et on peut aussi y jouer seul contre eux.
+- **Des duels privés en ligne** : l'un crée la partie, l'autre entre son code à cinq caractères.
 
 ## Lancer le jeu
 
@@ -27,7 +28,7 @@ npm install
 netlify dev
 ```
 
-`npm test` vérifie le serveur des parties privées.
+`npm test` vérifie le serveur des duels, des tournois et du 3 contre 3.
 
 ## Commandes
 
@@ -47,15 +48,22 @@ Les deux joueurs passent par un petit serveur (`netlify/server`, sur Netlify Ser
 
 Chaque appareil calcule le même combat et n'envoie que les touches de son joueur. Si une touche arrive en retard, le jeu revient quelques images en arrière et rejoue la suite, ce qui garde des commandes rapides malgré le délai.
 
+Dans un tournoi ou un 3 contre 3, un joueur absent plus de cinq secondes est remplacé par un bot, et il retrouve sa place au combat suivant. Les combats entre bots sont tirés au sort. Celui qui joue seul contre des bots n'a pas besoin du serveur : les mêmes règles tournent dans la page.
+
+## Plein écran
+
+Le bouton « Plein écran » agit sur ordinateur, Android et iPad. L'iPhone ne le permet pas aux pages web : le bouton y explique comment ajouter le jeu à l'écran d'accueil, d'où il s'ouvre sans les barres du navigateur.
+
 ## Les fichiers
 
 | Fichier | Rôle |
 | --- | --- |
-| `netlify/server/` | Serveur des parties privées |
+| `netlify/server/` | Serveur des parties en ligne |
+| `public/js/arene.js` | Salons, tournois et 3 contre 3, pour le serveur et pour la page |
 | `public/js/fighters.js` | Combattants, armes, attaques, combos, arènes |
 | `public/js/engine.js` | Règles du combat, sans affichage |
 | `public/js/ai.js` | Adversaire contrôlé par l'ordinateur |
-| `public/js/net.js` | Synchronisation et liaison entre deux joueurs |
+| `public/js/net.js` | Synchronisation et liaison entre les joueurs |
 | `public/js/draw.js`, `public/js/ult.js`, `public/js/stages.js` | Dessin des personnages, des ultimes et des décors |
 | `public/js/input.js`, `public/js/audio.js` | Commandes et sons |
 | `public/js/main.js` | Écrans, caméra, effets et boucle de jeu |

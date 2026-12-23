@@ -3,12 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>brawFaFa, combat de plateformes</title>
-<meta name="claude:search" content="brawFaFa est un jeu de combat de plateformes en 2D dans le style de Brawlhalla et Smash Bros. On choisit parmi six combattants originaux, chacun avec trois armes interchangeables en plein combat et une attaque ultime. On casse le sol de l'arène pour réveiller le géant qui y vit et éjecter ses adversaires. Solo contre l'ordinateur, mêlée à quatre, série de combats, deux joueurs sur le même clavier, partie privée en ligne avec un code et entraînement. Clavier, manette ou tactile en paysage.">
+<meta name="claude:search" content="brawFaFa est un jeu de combat de plateformes en 2D dans le style de Brawlhalla et Smash Bros. On choisit parmi six combattants originaux, chacun avec trois armes interchangeables en plein combat et une attaque ultime. On casse le sol de l'arène pour réveiller le géant qui y vit et éjecter ses adversaires. Solo contre l'ordinateur, mêlée à quatre, 3 contre 3, tournois en ligne à 1 contre 1 ou 2 contre 2 avec des bots pour les places vides, série de combats, deux joueurs sur le même clavier, partie privée en ligne avec un code et entraînement. Clavier, manette ou tactile en paysage.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="brawFaFa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="theme-color" content="#1c1430">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@500;700;800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -20,6 +23,7 @@
     <div id="hud"></div>
     <div id="coach"></div>
     <button id="bpause" class="ico" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button>
+    <button id="bplein" data-full class="ico" aria-label="Plein écran"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <div id="big" aria-live="polite"></div>
     <div id="tip"></div>
   </div>
@@ -42,20 +46,22 @@
       <h1>brawFaFa</h1>
       <p>Casse l’arène, réveille son géant, éjecte tout le monde.</p>
       <nav>
-        <button data-mode="duel" class="main">Duel contre l’ordi</button>
-        <button data-mode="net" class="main net">En ligne avec un code</button>
-        <button data-mode="serie">Série de 5 combats</button>
+        <button data-mode="tournoi" class="main">Tournoi en ligne</button>
+        <button data-mode="3v3" class="main net">3 contre 3</button>
+        <button data-mode="duel" class="moyen">Duel contre l’ordi</button>
+        <button data-mode="net" class="moyen">Duel avec un code</button>
         <button data-mode="melee">Mêlée à quatre</button>
-        <button data-mode="deux">À deux, même clavier</button>
+        <button data-mode="serie">Série</button>
+        <button data-mode="deux">À deux</button>
         <button data-mode="train">Entraînement</button>
-        <button data-help>Commandes et combos</button>
-        <button data-full hidden>Plein écran</button>
+        <button data-help>Commandes</button>
+        <button data-full>Plein écran</button>
       </nav>
     </div>
   </section>
 
   <section id="select" class="screen" data-step="1">
-    <header><button id="back" class="ico" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2></h2></header>
+    <header><button id="back" class="ico" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2></h2><button data-full class="ico" aria-label="Plein écran"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></header>
     <div id="slots" class="seg"></div>
     <div id="level" class="seg"></div>
     <button id="go" class="main"></button>
@@ -64,6 +70,12 @@
       <div class="col"><div id="roster"></div><div id="info"></div></div>
     </div>
     <div id="arenas"></div>
+  </section>
+
+  <section id="salon" class="screen">
+    <header><button id="squitter" class="ico" aria-label="Quitter"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2></h2><button data-full class="ico" aria-label="Plein écran"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><div id="sacts"></div></header>
+    <p id="sinfo" role="status"></p>
+    <div id="tableau"></div>
   </section>
 
   <section id="tourne" class="screen">
@@ -85,6 +97,7 @@
 <script src="js/stages.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/input.js"></script>
+<script src="js/arene.js"></script>
 <script src="js/net.js"></script>
 <script src="js/main.js"></script>
 </body>

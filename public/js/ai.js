@@ -1,7 +1,8 @@
 // Adversaire contrôlé par l'ordinateur. Niveau 0 = facile, 1 = normal, 2 = difficile.
 {
 const LV = [{ re: 30, ag: .3, dg: .06, sig: .25, err: 60 }, { re: 15, ag: .6, dg: .28, sig: .45, err: 24 }, { re: 7, ag: .9, dg: .6, sig: .55, err: 4 }];
-const R = Math.random;
+// Le hasard des bots vient du combat lui-même : en ligne, chaque appareil calcule ainsi les mêmes bots.
+let W = null; const R = () => G.alea(W), hyp = (x, y) => Math.sqrt(x * x + y * y);
 // L'attaque k toucherait-elle la cible si elle partait maintenant ?
 function reaches(f, o, k, dir) {
   const a = f.k.m[k], s = f.ch.taille, n = a.su, ox = o.x + o.vx * n * .7, oy = o.y + (o.gr ? 0 : o.vy * n * .6) - 42, fy = f.y + (f.gr ? 0 : f.vy * n * .5);
@@ -14,11 +15,11 @@ function reaches(f, o, k, dir) {
 }
 const DIR = { n1: [0, 0], sL: [1, 0], dL: [0, 1], nA: [0, 0], sA: [1, 0], dA: [0, 1], rec: [0, -1], gp: [0, 1], nS: [0, 0], sS: [1, 0], dS: [0, 1] };
 G.think = (w, f) => {
-  const L = LV[f.ai.lv], m = f.ai, inp = G.noInput();
+  W = w; const L = LV[f.ai.lv], m = f.ai, inp = G.noInput();
   if (f.st === 'ko' || w.over) return inp;
   m.n = (m.n || 0) + 1;
   if (m.press) { const p = m.press; m.press = p.n-- > 1 ? p : null; return { ...inp, ...p.i }; }
-  let o = null; for (const q of w.F) if (q.team !== f.team && q.st !== 'ko' && (!o || Math.hypot(q.x - f.x, q.y - f.y) < Math.hypot(o.x - f.x, o.y - f.y))) o = q;
+  let o = null; for (const q of w.F) if (q.team !== f.team && q.st !== 'ko' && (!o || hyp(q.x - f.x, q.y - f.y) < hyp(o.x - f.x, o.y - f.y))) o = q;
   const under = G.floorAt(w, f.x, f.y);
   // Retour vers l'arène
   if (!f.gr && !under) {

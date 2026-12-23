@@ -215,9 +215,48 @@ G.platforms = (c, w) => {
   for (const b of S.bu) colline(c, b); for (const [im, p] of mobiles) pose(c, im, p);
 };
 // Le bout de décor sous les pieds des combattants de l'accueil
-let titre = null; G.socle = c => { titre ||= plat({ w: 464, h: 82, s: 1 }, TH.kites, 0); c.drawImage(titre.c, -232 - titre.m, -titre.up, titre.c.width / Q, titre.c.height / Q); };
+let titre = null; G.socle = c => { titre ||= plat({ w: 420, h: 70, s: 1 }, { plat(g, w, h) { rock(g, w / 2, 6, w, h * 2, ['#c46bb0', '#7a3490', '#2a1150'], 21); lawn(g, w / 2, 0, w, '#ff9a5c', '#c2405f', '#ffe0a8'); } }, 0); c.drawImage(titre.c, -210 - titre.m, -titre.up, titre.c.width / Q, titre.c.height / Q); };
 // Une dalle qui tombe
 G.dalle = (c, st, s, x, dx, dy, a) => { const i = st.pl.findIndex(p => p.x === s.p.x && p.y === s.p.y && p.s), im = G.scenery(st).pl[i], p = s.p; c.save(); c.translate(x + dx, p.y + 40 + dy); c.rotate(a); c.translate(-x, -p.y - 40); c.beginPath(); dent(c, x - s.l / 2, p.y - 6, p.y + p.h, 1); const A = []; dent({ lineTo: (u, v) => A.push([u, v]) }, x + s.l / 2, p.y - 6, p.y + p.h, 1); A.reverse().forEach(q => c.lineTo(...q)); c.closePath(); c.lineWidth = 6; c.strokeStyle = '#1c1430'; c.stroke(); c.clip(); pose(c, im, p); c.restore(); };
 G.ambient = (c, st, t) => G.scenery(st).T.live(c, t);
 G.thumb = (cv2, st) => { const c = cv2.getContext('2d'), w = cv2.width, h = cv2.height, z = w / 2050; G.backdrop(c, st, { x: 0, y: -100, z }, w, h, st.id === 'kites' ? 130 : 520); c.save(); c.translate(w / 2, h * .7); c.scale(z, z); G.ambient(c, st, 60); G.platforms(c, { stage: st, pl: st.pl }); c.restore(); };
+
+// --- Accueil : une éclipse au-dessus d'une mer de nuages en feu, où se croisent les géants des six arènes.
+const AW = 1600, AH = 900; let acc = null;
+const montagnes = (c, y, h, col, s, n = 9) => { const r = rnd(s); c.fillStyle = col; c.beginPath(); c.moveTo(-20, AH); for (let i = 0; i <= n; i++) { const x = i / n * (AW + 40) - 20; c.lineTo(x - AW / n * .3, y - r() * h * .35); c.lineTo(x, y - h * (.35 + r() * .65)); } c.lineTo(AW + 20, AH); c.fill(); };
+function peindreAccueil() {
+  const ciel = cv(AW, AH), av = cv(AW * 2, 330), loin = cv(AW * 2, 260), c = ciel.getContext('2d'), r = rnd(77);
+  c.fillStyle = grad(c, 0, AH, '#0a0726', '#2a0f5c', '#7a1c78', '#e0405f', '#ff8f45', '#ffd98a'); c.fillRect(0, 0, AW, AH);
+  c.globalCompositeOperation = 'lighter'; for (let i = 0; i < 22; i++) { const u = i / 21; glow(c, u * AW, 90 + sin(u * 7) * 70 + r() * 130, 150 + r() * 170, ['#3a2bff', '#ff3d9a', '#1fb8d9'][i % 3], .16); } glow(c, 1090, 350, 760, '#ff5a3c', .55); glow(c, 1090, 350, 420, '#ffd27a', .75); c.globalCompositeOperation = 'source-over';
+  c.fillStyle = '#fff'; for (let i = 0; i < 190; i++) i % 19 ? blob(c, r() * AW, r() * 430, .6 + r() * 1.6) : star(c, r() * AW, r() * 330, 6 + r() * 10);
+  montagnes(c, 690, 250, '#8f2a6d', 5); montagnes(c, 740, 190, '#5c1a5e', 12, 12);
+  for (const [k, y, a, b, n, s] of [[loin, 90, '#c23a72', '#ff9a6b', 2, 4], [av, 110, '#ff7a5c', '#ffe3b0', 3, 9]]) { const g = k.getContext('2d'); for (const x of [0, AW]) { g.save(); g.translate(x, 0); g.beginPath(); g.rect(0, 0, AW, 340); g.clip(); sea(g, y, a, b, n, s); g.restore(); } }
+  return acc = { ciel, av, loin };
+}
+G.accueil = (c, vw, vh, t, fx = .7) => {
+  const A = acc || peindreAccueil(), z = max(vw / AW, vh / AH), ox = (vw - AW * z) * fx, oy = (vh - AH * z) * .55; c.save(); c.setTransform(z, 0, 0, z, ox, oy);
+  c.drawImage(A.ciel, 0, 0); const X = 1090, Y = 350, p = sin(t * .03);
+  // Rayons, couronne et éclipse
+  c.save(); c.translate(X, Y); c.globalCompositeOperation = 'lighter'; c.fillStyle = 'rgba(255,170,90,.13)'; for (let i = 0; i < 14; i++) { c.save(); c.rotate(i * TAU / 14 + t * .0012 * (i % 2 ? 1 : -1)); poly(c, [0, -8, 1300, -60 - i % 3 * 40, 1300, 60 + i % 3 * 40, 0, 8]); c.restore(); } c.globalCompositeOperation = 'source-over';
+  c.fillStyle = '#ffb84d'; c.beginPath(); for (let i = 0; i <= 72; i++) { const a = i * TAU / 72, d = 212 + (i % 2 ? 26 + sin(t * .07 + i * 1.7) * 16 : 0); c.lineTo(cos(a) * d, sin(a) * d); } c.fill(); c.fillStyle = '#fff3c4'; blob(c, 0, 0, 210 + p * 3); c.fillStyle = '#1a0b33'; blob(c, 0, 0, 192); c.fillStyle = '#2c1450'; blob(c, 26, 22, 158); c.fillStyle = '#fffbe4'; blob(c, -134, -136, 13 + p * 4); star(c, -134, -136, 74 + p * 20); c.restore();
+  // Le train céleste au loin, puis la baleine
+  { const x0 = t * 2.6 % 3000 - 500; for (let i = 6; i >= 0; i--) { const x = x0 - i * 74, y = 150 + sin(x * .004) * 60, y2 = 150 + sin((x + 8) * .004) * 60; if (x < -90 || x > AW + 90) continue; c.save(); c.translate(x, y); c.rotate(Math.atan2(y2 - y, 8)); c.scale(.52, .52); wagon(c, i); c.restore(); } }
+  c.save(); c.translate(420 + sin(t * .004) * 60, 300 + sin(t * .012) * 22); c.rotate(-.1 + sin(t * .008) * .05); c.scale(.95, .95); whale(c, t, ['#3a2f8f', '#5a4cc4', '#ffc4b0']); c.restore();
+  // Le titan sort des nuages
+  c.save(); c.translate(1190, 300); c.scale(.7, .7); c.translate(-460, 60); TH.forge.back(c, t); c.restore();
+  c.drawImage(A.loin, -(t * .5 % AW), 590);
+  // Le dragon s'enroule autour de l'éclipse
+  dragon(c, i => { const u = t * .011 - i * .085, q = 330 + sin(u * 2.3) * 46; return [X + cos(u) * q * 1.22, Y + 20 + sin(u) * q * .66 + sin(u * 3) * 24]; }, 34, t);
+  // Éclair, comètes et rochers à la dérive
+  const e = t % 260; if (e < 16) { const r = rnd(1 + (t / 260 | 0) * 97), x = r() < .5 ? 180 + r() * 420 : 1380 + r() * 180, P = [[x, 0]]; let y = 0; while (y < 560) { y += 40 + r() * 60; P.push([P.at(-1)[0] + (r() - .5) * 110, y]); } c.lineJoin = 'round'; c.globalAlpha = 1 - e / 16; for (const [w, col] of [[16, '#b06bff'], [6, '#fff']]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); P.forEach(q => c.lineTo(...q)); c.stroke(); } if (e < 5) { c.globalAlpha = .16; c.fillStyle = '#d9b8ff'; c.fillRect(0, 0, AW, AH); } c.globalAlpha = 1; }
+  for (let i = 0; i < 3; i++) { const k = (t * 1.2 + i * 173) % 520, x = 1700 - k * 7 - i * 130, y = -60 + k * 2.6 + i * 40; if (k > 230) continue; c.fillStyle = 'rgba(255,220,160,.55)'; poly(c, [x, y - 7, x + 230, y - 90, x, y + 7]); c.fillStyle = '#fff'; blob(c, x, y, 8); }
+  for (let i = 0; i < 7; i++) { const x = [90, 330, 640, 800, 1420, 1540, 1000][i], y = [560, 640, 520, 670, 560, 420, 640][i] + sin(t * .017 + i * 1.9) * 14, s = [1, .7, .55, .8, .9, .6, .5][i]; c.save(); c.translate(x, y); c.rotate(sin(t * .006 + i) * .12); c.scale(s, s); c.fillStyle = '#2a1150'; poly(c, [-70, -12, 64, -18, 40, 34, 6, 78, -34, 40]); c.fillStyle = '#4b1f7a'; poly(c, [-70, -12, 0, -14, -8, 40, -34, 40]); c.fillStyle = '#ff9a5c'; poly(c, [-74, -14, -40, -30, 40, -32, 68, -20, 0, -10]); c.restore(); }
+  c.drawImage(A.av, -(t * 1.1 % AW), 660);
+  // Voile sombre à gauche, sous le menu
+  c.setTransform(1, 0, 0, 1, 0, 0); const g = c.createLinearGradient(0, 0, vw * .6, 0); g.addColorStop(0, 'rgba(14,6,40,.72)'); g.addColorStop(1, 'rgba(14,6,40,0)'); c.fillStyle = g; c.fillRect(0, 0, vw * .6, vh); c.restore();
+};
+// Petits rochers flottants sous les combattants du fond
+const rocs = []; G.rocher = (c, x, y, i) => { const im = rocs[i] ||= (() => { const k = cv(130 * Q, 110 * Q), g = k.getContext('2d'); g.scale(Q, Q); g.translate(0, 14); rock(g, 65, 4, 104, 66, ['#a05cc4', '#5c2f8f', '#2a1150'], 31 + i * 7); lawn(g, 65, 0, 100, '#ff9a5c', '#c2405f', '#ffe0a8'); return k; })(); c.drawImage(im, x - 65, y - 14, 130, 110); };
+// Braises devant tout le monde
+G.braises = (c, w, h, t, d) => { for (let i = 0; i < 34; i++) { const v = 1 + i % 4 * .5, y = h + 20 - (t * v * d * .9 + i * 97 * d) % (h + 40), x = (i * 173 * d + t * d * .5 + sin(t * .02 + i) * 26 * d) % (w + 40) - 20; c.globalAlpha = .35 + (i % 5) * .13; c.fillStyle = i % 3 ? '#ffb347' : '#fff0b8'; blob(c, x, y, (1.3 + i % 4) * d * .8); } c.globalAlpha = 1; };
 }

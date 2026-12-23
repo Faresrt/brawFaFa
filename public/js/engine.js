@@ -8,7 +8,7 @@ const sin = x => { x -= TAU * Math.round(x / TAU); if (x > Math.PI / 2) x = Math
 const cos = x => sin(x + Math.PI / 2);
 // Hasard tiré d'une graine rangée dans le combat.
 const alea = w => { let t = w.rs = w.rs + 0x6D2B79F5 | 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-G.clamp = clamp;
+G.clamp = clamp; G.alea = alea;
 G.noInput = () => ({ x: 0, y: 0, jump: 0, light: 0, heavy: 0, dodge: 0, ult: 0, swap: 0 });
 
 function fighter(ch, i, o) {
@@ -21,6 +21,12 @@ function fighter(ch, i, o) {
 // Hauteur de la surface d'un bloc ou d'une butte à la position x.
 const solY = G.solY = (p, x) => { if (!p.r) return p.y; const P = p.pts; if (x <= P[0][0]) return P[0][1]; for (let i = 1; i < P.length; i++) if (x <= P[i][0]) { const [a, b] = P[i - 1], [c, d] = P[i]; return b + (d - b) * (x - a) / (c - a); } return P[P.length - 1][1]; };
 const buttes = G.buttes = st => (st.bu || []).map(pts => { const a = pts[0][0], b = pts[pts.length - 1][0], Y = pts.map(p => p[1]); return { r: 1, pts, x: (a + b) / 2, w: b - a, y: Math.min(...Y), base: Math.max(...Y), h: 0, dx: 0, dy: 0 }; });
+// Places de départ. En équipes, chacune a son côté.
+function depart(stage, J, w) {
+  const eq = J.some((j, i) => J.some((q, k) => k !== i && (q.team ?? k) === (j.team ?? i))) && J.length > 3; if (!eq) return J.map((_, i) => stage.sp[i]);
+  const n = [0, 0], cote = [-1, 1].map(s => { const p = stage.sp.filter(x => x * s > 0).sort((a, b) => Math.abs(a) - Math.abs(b)); return [p[0], p[1], (p[0] + p[1]) / 2]; });
+  return J.map(j => { let x = cote[j.team][n[j.team]++ % 3]; for (let d = 0; !sol(w, x) && d < 40; d++) x += (d % 2 ? 1 : -1) * d * 12; return x; });
+}
 G.world = (stage, joueurs, o = {}) => {
   const w = { colere: 0, stage, B: stage.B, bu: buttes(stage), pl: stage.pl.map(p => ({ ...p, x0: p.x, y0: p.y, dx: 0, dy: 0 })), F: [], P: [], ev: [], t: 0, stop: 0, slow: 0, over: 0, limit: 60 * 60 * 5, rs: Math.random() * 2147483647 | 0, ...o };
   w.sol = w.pl.filter(p => p.s).map(p => { const n = Math.round(p.w / 75), l = p.w / n; 
@@ -30,9 +36,10 @@ G.world = (stage, joueurs, o = {}) => {
     return { p, l, max: Math.max(1, Math.floor(c.filter(c => !c.dur).length * .4)), c };
   });
   w.mob = w.pl.filter(p => !p.s); refaire(w);
-    joueurs.forEach((j, i) => {
+    const places = depart(stage, joueurs, w);
+  joueurs.forEach((j, i) => {
     const f = fighter(j.ch, i, { team: i, stocks: 3, ai: null, ...j });
-    f.x = stage.sp[i]; f.face = f.x < 0 ? 1 : -1; f.gr = sol(w, f.x); f.y = solY(f.gr, f.x);
+    f.x = places[i]; f.face = f.x < 0 ? 1 : -1; f.gr = sol(w, f.x); f.y = solY(f.gr, f.x);
     w.F.push(f);
   });
   return w;
