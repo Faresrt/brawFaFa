@@ -100,7 +100,8 @@ G.groupe = (w, moi, niveau = 1) => {
     M.montrer(out, s); return ok;
   };
   // Touches à envoyer, à partir de la première que le serveur n'a pas.
-  S.envoi = () => { if (spect() || envoye >= J[moi].D.length) return null; const f = envoye, i = J[moi].D.slice(f, f + 120); envoye += i.length; return [f, i]; };
+  // Elles partent tout de suite quand elles changent, sinon par quatre : trois fois moins de messages pour le serveur.
+  S.envoi = () => { if (spect() || envoye >= J[moi].D.length) return null; const D = J[moi].D; if (D[D.length - 1] === D[envoye - 1] && D.length - envoye < 4 && !w.over) return null; const f = envoye, i = J[moi].D.slice(f, f + 120); envoye += i.length; return [f, i]; };
   S.repartir = f => { envoye = f; };
   S.avoir = () => J.map(j => j.k === moi ? J[moi].D.length : j.D.length);
   S.recoit = (k, f, i) => {

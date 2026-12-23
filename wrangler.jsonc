@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "brawfafa",
+  "main": "cloudflare/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public" },
+  "durable_objects": { "bindings": [{ "name": "SALONS", "class_name": "Salons" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Salons"] }]
+}

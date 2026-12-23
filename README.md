@@ -29,6 +29,8 @@ npm install
 netlify dev
 ```
 
+Pour essayer la version Cloudflare : `npx wrangler dev`.
+
 `npm test` vérifie le serveur des duels, des tournois et du 3 contre 3, ainsi que les règles du combat. Quand les règles ou les arènes changent, augmente `VERSION` dans `public/js/arene.js`.
 
 ## Commandes
@@ -59,7 +61,8 @@ Le bouton « Plein écran » agit sur ordinateur, Android et iPad. L'iPhone ne l
 
 | Fichier | Rôle |
 | --- | --- |
-| `netlify/server/` | Serveur des parties en ligne |
+| `netlify/server/` | Serveur des parties en ligne, sur Netlify |
+| `cloudflare/`, `wrangler.jsonc` | Le même serveur et le site, prêts pour le plan gratuit de Cloudflare Workers |
 | `public/js/arene.js` | Salons, tournois et 3 contre 3, pour le serveur et pour la page |
 | `public/js/fighters.js` | Combattants, armes, attaques, combos, arènes |
 | `public/js/engine.js` | Règles du combat, sans affichage |
