@@ -4,7 +4,7 @@
 //
 // Messages reçus, une lettre puis du JSON :
 //   J{v,m,c,cree,lv,nom,ch,j,id,a}  entrer : mode, code, créer un salon privé, niveau de ses bots, combattant, jeton, et combat en cours
-//   Q n   changer de place        D  lancer (salon privé, par son chef)      N  recommencer (idem)
+//   Q n   changer de place        D  lancer (par le chef du salon)      A  attendre des amis (salon ouvert, une fois)      N  recommencer (idem)
 //   I[id,f,touches]  touches      R[id,gagnant]  résultat     V id  regarder un combat     P t  heure     B  partir
 // Messages envoyés :
 //   L{…} tout le salon   G{…} un combat commence   I[id,k,f,touches]   O[id,n] touches déjà reçues de toi
@@ -18,7 +18,7 @@ const ORDRE = { '1c1': [0, 1], '2c2': [0, 2, 1, 3], '1v1': [0, 4, 2, 6, 1, 5, 3,
 G.MODES = MODES;
 // À augmenter dès que les règles du combat ou les arènes changent : deux versions différentes ne peuvent pas jouer ensemble.
 const VERSION = G.VERSION = 4;
-const REGLES = { attente: 25e3, rallonge: 6e3, plein: 3e3, entre: 7e3, avant: 4e3, absent: 5e3, seul: 45e3, oubli: 60e3, salons: 200, taille: 8192, parSeconde: 120 };
+const REGLES = { attente: 25e3, amis: 120e3, rallonge: 6e3, plein: 3e3, entre: 7e3, avant: 4e3, absent: 5e3, seul: 45e3, oubli: 60e3, salons: 200, taille: 8192, parSeconde: 120 };
 const ARENES = 9, PERSOS = 18; // autant que G.stages et G.chars (js/fighters.js)
 const LETTRES = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -30,11 +30,12 @@ G.creerArenes = (regles = {}, H = {}) => {
 
   // --- Le salon
   function creer(mode, prive, lv) {
-    let code = null; if (prive) do code = Array.from({ length: 6 }, () => LETTRES[tire(LETTRES.length)]).join(''); while ([...salons].some(s => s.code === code));
-    const S = { mode, lv, M: MODES[mode], code, phase: 'salle', P: Array(MODES[mode].places).fill(null), chef: null, fin: 0, tour: 0, T: [], champ: -1, n: 0, id: 0, v: null }; salons.add(S); return S;
+    // Un salon ouvert à tous a aussi un code, pour que des amis y rejoignent celui qui les invite.
+    let code; do code = Array.from({ length: 6 }, () => LETTRES[tire(LETTRES.length)]).join(''); while ([...salons].some(s => s.code === code));
+    const S = { mode, lv, M: MODES[mode], code, ouvert: !prive, invite: 0, phase: 'salle', P: Array(MODES[mode].places).fill(null), chef: null, fin: 0, tour: 0, T: [], champ: -1, n: 0, id: 0, v: null }; salons.add(S); return S;
   }
   const cote = (S, i) => i / S.M.eq | 0;
-  const etat = S => ({ code: S.code, mode: S.mode, phase: S.phase, fin: S.fin ? Math.max(0, S.fin - heure()) : 0, tour: S.tour, champ: S.champ,
+  const etat = S => ({ code: S.code, ouvert: S.ouvert ? 1 : 0, invite: S.invite, mode: S.mode, phase: S.phase, fin: S.fin ? Math.max(0, S.fin - heure()) : 0, tour: S.tour, champ: S.champ,
     P: S.P.map(p => p && { nom: p.nom, ch: p.ch, bot: p.bot ? 1 : 0, la: p.bot || la(p) ? 1 : 0 }), T: S.T.map(t => t.map(m => ({ id: m.id, a: m.a, b: m.b, win: m.win, joue: m.joue }))) });
   function annoncer(S) { const e = etat(S); S.P.forEach((p, i) => { if (la(p)) dire(p.s, 'L' + JSON.stringify({ ...e, moi: i, chef: S.chef === p.j ? 1 : 0 })); }); }
   // Une seule échéance à la fois : le départ, le tour suivant…
@@ -98,7 +99,7 @@ G.creerArenes = (regles = {}, H = {}) => {
 
   // --- Entrées et sorties
   function depart(S) { // compte à rebours des salons ouverts à tous
-    if (S.code || S.phase !== 'salle') return; const n = S.P.filter(Boolean).length; if (!n) return sansEcheance(S);
+    if (!S.ouvert || S.phase !== 'salle') return; const n = S.P.filter(Boolean).length; if (!n) return sansEcheance(S);
     const r = S.fin ? S.fin - heure() : R.attente; echeance(S, n === S.P.length ? Math.min(r, R.plein) : Math.max(r, R.rallonge), () => lancer(S));
   }
   // Salon privé : on revient aux places, sans les bots, pour une nouvelle partie.
@@ -112,7 +113,7 @@ G.creerArenes = (regles = {}, H = {}) => {
     if (!S.P.some(p => p && !p.bot)) return salons.delete(S); depart(S); annoncer(S);
   }
   function nettoyer(S) { // salon sans personne de connecté
-    if (S.nett || S.P.some(la)) return; S.nett = 1; plus(() => { S.nett = 0; if (vivant(S) && !S.P.some(la)) { S.P.forEach(p => p?.j && jetons.delete(p.j)); salons.delete(S); } }, S.code && S.phase === 'salle' ? R.oubli * 10 : R.oubli);
+    if (S.nett || S.P.some(la)) return; S.nett = 1; plus(() => { S.nett = 0; if (vivant(S) && !S.P.some(la)) { S.P.forEach(p => p?.j && jetons.delete(p.j)); salons.delete(S); } }, S.phase === 'salle' && !S.ouvert ? R.oubli * 10 : S.phase === 'salle' && S.invite ? R.amis * 1.5 : R.oubli);
   }
   const entier = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
   function entrer(s, d) {
@@ -122,16 +123,17 @@ G.creerArenes = (regles = {}, H = {}) => {
     let S = jetons.get(d.j), i = S ? S.P.findIndex(p => p?.j === d.j) : -1;
     if (S && vivant(S) && i >= 0) {
       const p = S.P[i], v = p.s; p.s = s; if (v && v !== s) try { v.close(4001, 'reprise'); } catch { /* déjà fermé */ }
-      if (S.phase === 'salle') p.ch = d.ch;
+      if (S.phase === 'salle') { p.ch = d.ch; depart(S); }
       annoncer(S); const m = S.phase === 'jeu' && S.T[S.tour].find(m => m.joue && m.win < 0 && m.Q.includes(i));
       if (m) { const k = m.Q.indexOf(i), a = d.id === m.id && Array.isArray(d.a) ? d.a : null; if (m.L[k].bot < 0) m.L[k].vu = heure(); if (!a) presenter(S, m, s, m.L[k].bot === 0 ? -1 : k); if (m.L[k].bot >= 0) m.V.set(s, 1); rattraper(m, s, a || [], k); }
       return { S, j: d.j };
     }
     if (d.rep) return non('fini');
-    if (d.c) { S = [...salons].find(S => S.code === d.c); if (!S) return non('inconnu'); if (S.phase === 'fin') rouvrir(S); if (S.phase !== 'salle') return non('commence'); }
-    else S = !d.cree && [...salons].find(S => !S.code && S.mode === d.m && S.phase === 'salle' && S.P.includes(null));
+    if (d.c) { S = [...salons].find(S => S.code === d.c); if (!S) return non('inconnu'); if (S.phase === 'fin' && !S.ouvert) rouvrir(S); if (S.phase !== 'salle') return non('commence'); }
+    else S = !d.cree && [...salons].find(S => S.ouvert && S.mode === d.m && S.phase === 'salle' && S.P.includes(null));
     if (!S) { if (salons.size >= R.salons) return non('stop'); S = creer(d.m, !!d.cree, d.cree && entier(d.lv, 5) ? d.lv : 1); }
-    i = ORDRE[S.mode].find(i => !S.P[i]); if (i === undefined) return non('plein');
+    const hote = d.c && S.ouvert ? S.P.findIndex(p => p?.j === S.chef) : -1; // un ami invité va d'abord dans l'équipe de celui qui l'invite
+    i = hote >= 0 ? S.P.findIndex((p, k) => !p && cote(S, k) === cote(S, hote)) : -1; if (i < 0) i = ORDRE[S.mode].find(i => !S.P[i]); if (i === undefined) return non('plein');
     const nom = String(d.nom || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 12) || 'Joueur ' + (++S.n);
     S.P[i] = { j: d.j, nom, ch: d.ch, s }; S.chef ||= d.j; jetons.set(d.j, S); depart(S); annoncer(S); return { S, j: d.j };
   }
@@ -141,8 +143,9 @@ G.creerArenes = (regles = {}, H = {}) => {
     const ici = () => { if (!moi || !vivant(moi.S)) return -1; const i = moi.S.P.findIndex(p => p?.j === moi.j); return i >= 0 && moi.S.P[i].s === s ? i : -1; };
     const lire = {
       Q(n) { const S = moi.S, i = ici(); if (S.phase === 'salle' && entier(n, S.P.length) && !S.P[n]) { S.P[n] = S.P[i]; S.P[i] = null; annoncer(S); } },
-      D() { const S = moi.S; if (S.code && S.chef === moi.j) lancer(S); },
-      N() { const S = moi.S; if (S.code && S.phase === 'fin' && S.chef === moi.j) { rouvrir(S); annoncer(S); } },
+      D() { const S = moi.S; if (S.chef === moi.j) { sansEcheance(S); lancer(S); } },
+      A() { const S = moi.S; if (!S.ouvert || S.invite || S.phase !== 'salle') return; S.invite = 1; S.fin = heure() + R.amis; depart(S); annoncer(S); },
+      N() { const S = moi.S; if (!S.ouvert && S.phase === 'fin' && S.chef === moi.j) { rouvrir(S); annoncer(S); } },
       I(d) {
         const S = moi.S, m = Array.isArray(d) && S.T[S.tour]?.find(m => m.id === d[0]); if (!m?.joue || m.win >= 0) return; const k = m.Q.indexOf(ici()), l = m.L[k]; if (!l || l.bot >= 0) return;
         let [, f, V] = d; if (!Number.isInteger(f) || !Array.isArray(V) || V.length > 200 || f > l.D.length || f < 0) return dire(s, 'O' + JSON.stringify([m.id, l.D.length]));
@@ -169,7 +172,7 @@ G.creerArenes = (regles = {}, H = {}) => {
     const partir = () => {
       const i = ici(); if (i < 0) return; const { S, j } = moi, p = S.P[i]; for (const t of S.T) for (const m of t) m.V.delete(s); p.s = null; quitter(S, i, 0); nettoyer(S);
       // Dans un salon ouvert à tous, une place abandonnée se libère vite.
-      if (S.phase === 'salle' && !S.code) plus(() => { const i = S.P.findIndex(p => p?.j === j); if (vivant(S) && S.phase === 'salle' && i >= 0 && !la(S.P[i])) quitter(S, i, 1); }, R.absent);
+      if (S.phase === 'salle' && S.ouvert) plus(() => { const i = S.P.findIndex(p => p?.j === j); if (vivant(S) && S.phase === 'salle' && i >= 0 && !la(S.P[i])) quitter(S, i, 1); }, S.invite ? R.amis : R.absent);
     };
     s.addEventListener('close', partir); s.addEventListener('error', partir);
   }

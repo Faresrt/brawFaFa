@@ -5,8 +5,8 @@ import '../public/js/arene.js';
 
 // Horloge à la main : avance(ms) déclenche les minuteries dans l'ordre.
 const banc = (regles = {}) => {
-  let t = 1e6, n = 0; const F = [];
-  const A = G.creerArenes(regles, { heure: () => t, plusTard: (f, ms) => F.push({ t: t + ms, n: n++, f }), hasard: () => .3 });
+  let t = 1e6, n = 0, h = 1; const F = [];
+  const A = G.creerArenes(regles, { heure: () => t, plusTard: (f, ms) => F.push({ t: t + ms, n: n++, f }), hasard: () => (h = h * 16807 % 2147483647) / 2147483647 });
   const avance = ms => { const fin = t + ms; for (;;) { F.sort((a, b) => a.t - b.t || a.n - b.n); if (!F.length || F[0].t > fin) break; const q = F.shift(); t = q.t; q.f(); } t = fin; };
   const entre = (j, o = {}) => {
     const H = {}, s = { readyState: 1, recu: [], code: 0, send(m) { s.recu.push(m); }, close(c) { if (s.readyState !== 1) return; s.readyState = 3; s.code = c; H.close?.(); }, addEventListener(k, f) { H[k] = f; }, dit(l, v) { H.message({ data: l + (v === undefined ? '' : JSON.stringify(v)) }); } };
@@ -62,6 +62,12 @@ test('1 contre 1 et 2 contre 2 : un seul combat, et le créateur du salon choisi
   const b = banc(), x = b.entre('Ana', { m: '1c1' }), y = b.entre('Léo', { m: '1c1', lv: 4 }); b.avance(3100); const g = y.der('G'); assert.deepEqual([g.J.length, g.eq, g.tours, g.lv], [2, 1, 1, 1]); assert.equal(g.J.filter(j => j.bot).length, 0);
   b.avance(5e3); x.dit('R', [g.id, 1]); y.dit('R', [g.id, 1]); assert.deepEqual([x.der('L').phase, x.der('L').champ], ['fin', 1]);
   const z = b.entre('Zoé', { m: '2c2', cree: 1, lv: 4 }); z.dit('D'); assert.deepEqual([z.der('G').J.length, z.der('G').eq, z.der('G').lv], [4, 2, 4]); assert.equal(new Set(z.der('G').J.map(j => j.ch)).size, 4);
+});
+test('un ami rejoint une partie ouverte par son code, dans la même équipe, et l’attente s’allonge une seule fois', () => {
+  const b = banc(), x = b.entre('Ana', { m: '2c2' }), z = b.entre('Zoé', { m: '2c2' }); assert.deepEqual([x.der('L').ouvert, x.der('L').moi, z.der('L').moi], [1, 0, 2]);
+  b.avance(20e3); x.dit('A', 0); b.avance(100e3); assert.equal(x.tous('G').length, 0); x.dit('A', 0); x.close(1006); b.avance(10e3);
+  const x2 = b.entre('Ana', { m: '2c2' }), y = b.entre('Léo', { m: undefined, c: x.der('L').code }); assert.deepEqual([x2.der('L').moi, y.der('L').moi], [0, 1]);
+  z.dit('D', 0); assert.equal(z.tous('G').length, 0); b.avance(11e3); assert.equal(y.der('G').J.filter(j => j.bot).length, 1); assert.equal(b.entre('Tom', { c: x.der('L').code }).der('X').t, 'commence');
 });
 test('le nombre d’arènes et de combattants tirés au sort suit la liste du jeu, et une ancienne version est refusée', async () => {
   const lire = f => readFile(new URL('../public/js/' + f, import.meta.url), 'utf8'), [a, f] = [await lire('arene.js'), await lire('fighters.js')];

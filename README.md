@@ -11,9 +11,9 @@ Jeu de combat de plateformes dans le navigateur, inspiré du principe de Brawlha
 - **Neuf grandes arènes en relief**, avec buttes, terrasses, îlots et plateformes mobiles : dragon, baleine, titan, abysses, lanternes, orbite, cimes enneigées, far west et cité futuriste.
 - **Une musique synthétisée** qui s'accélère en combat, avec un ton par arène.
 - **Des arènes qui se cassent.** Chaque dalle cassée remplit une jauge. Le joueur qui la termine réveille le géant du décor, qui attaque ses adversaires.
-- **Un accueil simple** : on choisit 1 vs 1, 2 vs 2, 3 vs 3, mêlée ou tournoi, puis avec qui jouer, bots, amis ou joueurs en ligne.
+- **Un accueil simple** : En ligne, Tournoi, Affronter un ami, et Entraînement (seul avec un mannequin, ou contre des bots en 1 vs 1, 2 vs 2 et 3 vs 3).
 - **Cinq niveaux de bots** : facile, normal, difficile, extrême et hardcore. Aucun ne triche sur les dégâts ou la vitesse.
-- **Du jeu en ligne** en 1 vs 1, 2 vs 2, 3 vs 3 et en tournoi, avec tout le monde ou entre amis avec un code à six caractères. Des bots prennent les places vides, et on peut aussi y jouer seul contre eux.
+- **Du jeu en ligne** en 1 vs 1, 2 vs 2, 3 vs 3 et en tournoi, contre tout le monde ou entre amis. Des amis peuvent aussi rejoindre une partie ouverte ou un tournoi avec un code à six caractères. Des bots prennent les places vides, et on peut aussi y jouer seul contre eux.
 - **Des duels privés en ligne** : l'un crée la partie, l'autre entre son code à cinq caractères.
 
 ## Lancer le jeu

@@ -6,8 +6,8 @@ const SLOT = ['#ff3d6e', '#2aa8ff', '#ffb800', '#31c46c'], LV = ['Facile', 'Norm
 // En équipes, chaque camp a ses teintes : bleu ou rouge.
 const EQUIPE = [['#2aa8ff', '#6fd3ff', '#2f6bf0'], ['#ff3d6e', '#ff8f5a', '#d6245a']], teint = f => w?.eq > 1 ? EQUIPE[f.team][f.i % w.eq] : SLOT[f.i];
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('fracas.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('fracas.' + k, JSON.stringify(v)); } catch {} } };
-const cfg = { mode: 'duel', ch: [0, -1], stage: 0, lv: 1, eq: 2, format: '1v1', snd: { s: 1, m: 1 }, ...store.get('cfg', {}) };
-const save = () => store.set('cfg', { ch: cfg.ch, stage: cfg.stage, lv: cfg.lv, format: cfg.format, snd: cfg.snd });
+const cfg = { mode: 'duel', ch: [0, -1], stage: 0, lv: 1, eq: 2, format: '1v1', duo: '1c1', snd: { s: 1, m: 1 }, ...store.get('cfg', {}) };
+const save = () => store.set('cfg', { ch: cfg.ch, stage: cfg.stage, lv: cfg.lv, format: cfg.format, duo: cfg.duo, snd: cfg.snd });
 G.now = 0; G.sound(cfg.snd);
 const VERSION = G.VERSION; let net = null, grp = null; // partie à deux en ligne, ou salon à plusieurs
 let w = null, screen = 'title', paused = 0, intro = 0, acc = 0, last = 0, cam = { x: 0, y: -120, z: .6 }, shake = 0, flash = 0, fx = [], serie = null, slow = 0, ended = 0, tipT = 0;
@@ -43,7 +43,7 @@ const poster = [[7, -148, -118, 1, 150], [15, 14, -168, 1, 60], [6, 158, -112, -
 [...document.querySelector('nav').children].forEach((b, i) => b.style.setProperty('--i', i));
 document.querySelector('nav').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  const m = b.dataset.mode; if (m === 'net') enLigne(); else if (m === 'train') jouer(m); else if (m) avecQui(m === 'tournoi' ? cfg.format : m); else if ('help' in b.dataset) help();
+  const m = b.dataset.mode; if (m) FEUILLES[m](); else if ('help' in b.dataset) help();
 };
 const arrow = d => `<svg viewBox="0 0 24 24"><path d="${d === 'u' ? 'M13 2L5 14h6l-1 8 9-13h-7z' : d === 'n' ? 'M12 9a3 3 0 1 0 .01 0' : d === 's' ? 'M3 12h17M14 5l7 7-7 7' : 'M12 3v17M5 14l7 7 7-7'}"/></svg>`;
 let slot = 0, step = 1, mv = 'c0'; const pvf = mock(chars[0]);
@@ -351,11 +351,6 @@ function codeLien() { const m = location.hash.match(/partie-([a-z0-9]{5})$/i); r
 function champCode() {
   $('fcode').onsubmit = e => { e.preventDefault(); const c = G.lireCode($('code').value), s = G.lireCodeSalon($('code').value); if (c) rejoindre(c); else if (s) viser({ code: s }); else { $('code').focus(); $('fcode').firstChild.textContent = 'Un code a 5 ou 6 lettres et chiffres'; } };
 }
-function enLigne(err) {
-  if (G.dansClaude()) return modal(`<h2>En ligne</h2><p>Le jeu en ligne se passe sur le site du jeu. Ouvrez-le chacun sur votre appareil, puis partagez un code.</p><div class="acts"><a class="main" href="${G.SITE}" target="_blank" rel="noopener">Ouvrir le site</a><button data-a="close">Retour</button></div><p class="adr">${G.SITE.slice(8)}</p>`);
-  modal(`<h2>En ligne</h2>${err ? `<p class="err">${ech(err)}</p>` : ''}<form id="fcode"><label for="code">Un ami t’a donné un code ?</label><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ABCDE"><button class="amis">Rejoindre</button></form><h3>Jouer tout de suite avec d’autres joueurs</h3><div class="acts formats">${Object.keys(NOMM).map(m => `<button data-m="${m}">${NOMM[m]}</button>`).join('')}</div><div class="acts"><button data-a="close">Retour</button></div>`);
-  champCode(); $('card').querySelector('.formats').onclick = e => { const m = e.target.closest('button')?.dataset.m; if (m) viser({ mode: m }); };
-}
 const attente = (t, s, c = '') => modal(`<h2>${t}</h2>${c}<p>${s}</p><div class="acts">${c ? `<button class="main" data-a="lien">${navigator.share ? 'Envoyer le lien' : 'Copier le lien'}</button><button data-a="copier">Copier le code</button>` : ''}<button data-a="netquit">Annuler</button></div>`);
 // La partie en cours est notée dans l'onglet : si le téléphone recharge la page, on y revient tout seul.
 const garde = { lire() { try { const g = JSON.parse(sessionStorage.getItem('fracas.partie')); return g && Date.now() - g.t < 10 * 60e3 && G.lireCode(g.code) && g.jeton ? g : null; } catch { return null; } }, noter() { try { net ? sessionStorage.setItem('fracas.partie', JSON.stringify({ code: net.code, hote: net.hote, jeton: net.jeton, t: Date.now() })) : sessionStorage.removeItem('fracas.partie'); } catch {} } };
@@ -368,7 +363,7 @@ function ouvrirNet(code, hote, jeton = G.jeton()) {
   salleAttente(); const ici = f => (...a) => { if (net === N) f(...a); };
   N.r = G.salon(code, hote, jeton, {
     lien: ici(v => { N.lien = v ? 1 : 0; etatLien(); }), la: ici(v => { N.la = v ? 1 : 0; N.seul = performance.now(); N.env = -1; etatLien(); }), vide: ici(() => { if (!hote && !N.lui) salleAttente(1); }),
-    recu: ici(recuNet), jeu: ici(jeuNet), adieu: ici(() => finNet('L’autre joueur a quitté la partie.')), erreur: ici(t => { fermerNet(); w = null; show('title'); enLigne(t); }),
+    recu: ici(recuNet), jeu: ici(jeuNet), adieu: ici(() => finNet('L’autre joueur a quitté la partie.')), erreur: ici(t => { fermerNet(); w = null; show('title'); ami(t); }),
   });
   N.T = setInterval(ici(() => { garde.noter(); etatLien(); if (N.s) envoiJeu(1); if (N.la && N.lien) return; if (performance.now() - N.seul > (N.s && !w?.over ? 3 : 15) * 60e3) finNet(N.lui ? 'L’autre joueur n’est pas revenu.' : 'Personne n’est arrivé, la partie est fermée.'); }), 1000);
   garde.noter(); envoiEtat();
@@ -412,30 +407,45 @@ const copier = (t, b) => navigator.clipboard.writeText(t).then(() => 'Copié', (
 // --- Tournois et combats en ligne : le salon, le tableau et les combats à plusieurs (règles dans js/arene.js)
 const NOMM = { '1c1': '1 vs 1', '2c2': '2 vs 2', '3v3': '3 vs 3', '1v1': 'Tournoi 1 vs 1', '2v2': 'Tournoi 2 vs 2' }; let vise = { mode: '1v1' };
 const ech = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt()};`);
-const DESC = { '1v1': 'Huit combattants, trois tours, un seul champion.', '2v2': 'Quatre équipes de deux, deux tours.', melee: 'Quatre combattants, chacun pour soi.' };
-const dessin = d => `<svg viewBox="0 0 24 24">${d}</svg>`, QUI = { bots: dessin('<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1M15 13v1"/>'), amis: dessin('<circle cx="8" cy="8" r="3.4"/><circle cx="17" cy="9" r="2.6"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M17 15c3 0 5 2 5 5"/>'), ligne: dessin('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>') };
-// Après le mode, une seule question : avec qui ? Le niveau choisi sert aussi aux bots qui complètent une partie entre amis.
-function avecQui(mode, err) {
-  const T = G.MODES[mode]?.tours > 1, M = mode === 'melee', C = G.dansClaude(), t = app.classList.contains('touch'), carte = (a, i, n, d) => `<button data-a="${a}">${QUI[i]}<span><b>${n}</b>${d}</span></button>`; vise = { mode };
-  modal(`<h2>${T ? 'Tournoi' : M ? 'Mêlée à 4' : NOMM[mode]}</h2>${err ? `<p class="err">${ech(err)}</p>` : ''}${T ? '<div class="seg" id="format"></div>' : ''}${DESC[mode] ? `<p class="desc">${DESC[mode]}</p>` : ''}
-  <div class="qui2">${carte('mbots', 'bots', M ? 'Lancer la mêlée' : 'Contre des bots', 'Tout de suite')}${M ? '' : C ? `<a href="${G.SITE}" target="_blank" rel="noopener">${QUI.amis}<span><b>Avec de vrais joueurs</b>Sur ${G.SITE.slice(8)}</span></a>` : carte('mamis', 'amis', 'Avec mes amis', 'Un code à leur envoyer') + carte('mpublic', 'ligne', 'Joueurs en ligne', 'Avec qui est là')}</div>
-  <h3>Niveau des bots</h3><div class="seg" id="niveau"></div>
-  <div class="acts">${mode === '1c1' ? `<button data-a="mserie">Série de 5 combats</button>${t ? '' : '<button data-a="mdeux">À deux sur ce clavier</button>'}` : ''}<button data-a="close">Retour</button></div>`);
-  const niv = () => seg($('niveau'), LV, cfg.lv, k => { cfg.lv = k; save(); niv(); }); niv();
-  if (T) seg($('format'), ['1 vs 1', '2 vs 2'], +(mode === '2v2'), k => { cfg.format = ['1v1', '2v2'][k]; save(); avecQui(cfg.format); });
+// Les quatre entrées de l'accueil : une fenêtre chacune, avec le format puis un bouton. La mêlée et la série de combats
+// restent dans le jeu (jouer('melee'), jouer('serie')), sans entrée à l'accueil pour l'instant.
+const FORMATS = ['1c1', '2c2', '3v3'], CODE = '<form id="fcode"><label for="code">Un ami t’a donné un code ?</label><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ABCDE"><button class="amis">Rejoindre</button></form>';
+const RETOUR = '<button data-a="close">Retour</button>', AILLEURS = () => `<a class="main" href="${G.SITE}" target="_blank" rel="noopener">Ouvrir le site</a>`;
+function feuille(titre, err, corps) { modal(`<h2>${titre}</h2>${err ? `<p class="err">${ech(err)}</p>` : ''}${corps}`); if ($('fcode')) champCode(); }
+const format = (noms, vals, cle, refaire) => seg($('format'), noms, Math.max(0, vals.indexOf(cfg[cle])), k => { cfg[cle] = vals[k]; save(); refaire(); });
+function enLigne(err) {
+  if (G.dansClaude()) return feuille('En ligne', err, `<p>Le jeu en ligne se passe sur le site, ${G.SITE.slice(8)}.</p><div class="acts">${AILLEURS()}${RETOUR}</div>`);
+  feuille('En ligne', err, `<div class="seg" id="format"></div><p>Contre les joueurs connectés. Tu peux faire venir tes amis avec un code une fois entré.</p><div class="acts"><button class="main" data-a="mpublic">Jouer</button>${RETOUR}</div>${CODE}`);
+  vise = { mode: cfg.duo }; format(['1 vs 1', '2 vs 2', '3 vs 3'], FORMATS, 'duo', enLigne);
 }
+function tournoi(err) {
+  const C = G.dansClaude(), t = cfg.format === '2v2' ? 'Quatre équipes de deux, deux tours.' : 'Huit combattants, trois tours, un seul champion.';
+  feuille('Tournoi', err, `<div class="seg" id="format"></div><p>${t} ${C ? 'Ici, contre des bots. Pour jouer avec tes amis, va sur ' + G.SITE.slice(8) + '.' : 'Tes amis peuvent te rejoindre avec un code.'}</p><div class="acts"><button class="main" data-a="${C ? 'mseul' : 'mpublic'}">Entrer</button>${RETOUR}</div>${C ? '' : CODE}`);
+  vise = { mode: cfg.format }; format(['1 vs 1', '2 vs 2'], ['1v1', '2v2'], 'format', tournoi);
+}
+function ami(err) {
+  const clavier = app.classList.contains('touch') ? '' : '<button data-a="mdeux">Sur le même clavier</button>';
+  if (G.dansClaude()) return feuille('Affronter un ami', err, `<p>Ouvrez chacun le site, ${G.SITE.slice(8)}, puis partagez un code.</p><div class="acts">${AILLEURS()}${clavier}${RETOUR}</div>`);
+  feuille('Affronter un ami', err, `<div class="seg" id="format"></div><p>${cfg.duo === '1c1' ? 'Toi contre un ami, chacun sur son appareil.' : 'Entre amis seulement. Des bots prennent les places vides.'}</p><div class="acts"><button class="main" data-a="mamis">Créer un code</button>${cfg.duo === '1c1' ? clavier : ''}${RETOUR}</div>${CODE}`);
+  vise = { mode: cfg.duo }; format(['1 vs 1', '2 vs 2', '3 vs 3'], FORMATS, 'duo', ami);
+}
+function entrainement() {
+  feuille('Entraînement', '', `<div class="qui2"><button data-a="mtrain"><span><b>Arène</b>Seul, avec un mannequin</span></button>${[1, 2, 3].map(n => `<button data-a="mbots${n}"><span><b>${n} vs ${n}</b>Avec des bots</span></button>`).join('')}</div><h3>Niveau des bots</h3><div class="seg" id="niveau"></div><div class="acts">${RETOUR}</div>`);
+  const niv = () => seg($('niveau'), LV, cfg.lv, k => { cfg.lv = k; save(); niv(); }); niv();
+}
+const FEUILLES = { net: () => enLigne(), tournoi: () => tournoi(), ami: () => ami(), train: entrainement };
 // On choisit d'abord son combattant, puis on entre dans le salon.
 function viser(o) { fermerGroupe(); vise = o; modal(''); cfg.mode = 'multi'; openSelect(); }
 const gardeSalon = { lire() { try { const g = JSON.parse(sessionStorage.getItem('fracas.salon')); return g && Date.now() - g.t < 10 * 60e3 ? g.o : null; } catch { return null; } }, noter() { try { grp && !grp.o.seul && grp.L ? sessionStorage.setItem('fracas.salon', JSON.stringify({ o: grp.o, t: Date.now() })) : sessionStorage.removeItem('fracas.salon'); } catch {} } };
 function entrerMulti(v) {
   app.classList.remove('spectateur'); fermerNet(); fermerGroupe(); pvU = null; w = null; podium = null; ended = paused = 0;
-  const N = grp = { o: { ...v, jeton: v.jeton || G.jeton(), lv: cfg.lv, ch: v.jeton ? v.ch : cfg.ch[0] }, L: null, S: null, g: { moi: -1 }, lien: 1, decal: 0, attend: 0, mot: '', fin: 0 }; cfg.mode = 'multi';
+  const N = grp = { o: { ...v, jeton: v.jeton || G.jeton(), lv: v.seul ? cfg.lv : 1, ch: v.jeton ? v.ch : cfg.ch[0] }, L: null, S: null, g: { moi: -1 }, lien: 1, decal: 0, attend: 0, mot: '', fin: 0 }; cfg.mode = 'multi';
   if (location.hash && !enfant) history.replaceState(null, '', location.pathname);
   modal(''); show('salon'); dessinerSalon(); const ici = f => (...a) => { if (grp === N) return f(...a); };
   N.r = G.multi(N.o, {
     lien: ici(v => { N.lien = v ? 1 : 0; etatLien(); }), salon: ici(L => { N.L = L; N.o.mode = L.mode; N.fin = performance.now() + L.fin; if (L.phase === 'salle') { N.mot = ''; if (N.o.seul && L.chef) return N.r.dire('D', 0); } gardeSalon.noter(); if (screen === 'salon') dessinerSalon(); }),
     combat: ici(g => { N.g = g; N.decal = N.attend = 0; N.compte = N.go = 0; N.mot = ''; begin(g); app.classList.toggle('spectateur', g.moi < 0); return N.S = G.groupe(w, g.moi, g.lv); }), gagnant: () => w.win,
-    erreur: ici(t => { const o = N.o; quitterNet(); if (o.code) enLigne(t); else avecQui(o.mode, t); }),
+    erreur: ici(t => { const o = N.o; quitterNet(); G.MODES[o.mode]?.tours > 1 ? tournoi(t) : enLigne(t); }),
   });
   N.T = setInterval(ici(() => { gardeSalon.noter(); if (screen === 'salon') compteSalon(); else if (N.L && N.attend > 180 && !N.L.T.flat().some(m => m.id === N.r.id && m.joue)) retourSalon(); }), 250);
 }
@@ -452,12 +462,12 @@ function dessinerSalon() {
   let h = ''; for (let t = 0; t < nT; t++) { const n = L.P.length / M.eq / 2 ** (t + 1), T = L.T[t]; h += `<div class="tour">${nT > 1 ? `<h3>${TOURS[nT - 1 - t]}</h3>` : ''}${Array.from({ length: n }, (_, i) => T ? duel(T[i], T[i].a, T[i].b) : t === 0 ? duel(null, i * 2, i * 2 + 1) : duel(null)).join('')}</div>`; }
   if (nT > 1) h += `<div class="tour champ"><h3>Champion</h3>${L.champ >= 0 ? equipe(L.champ, null, 'or') : '<div class="eq or"><div class="libre">?</div></div>'}</div>`;
   $('tableau').innerHTML = h; for (const q of $('tableau').querySelectorAll('.qui')) q.prepend(faceTag(+q.dataset.ch));
-  const b = [], solo = salle && !L.code && L.P.filter(p => p && !p.bot).length < 2; S.classList.toggle('solo', !!solo); if (solo) b.push('<button class="main" data-s="inviter">Inviter avec un code</button>'); if (salle && L.code && !N.o.seul) b.push(`<button data-s="lien">${navigator.share ? 'Envoyer le lien' : 'Copier le lien'}</button>`); if (salle && L.code && L.chef) b.push('<button class="main" data-s="lancer">Lancer</button>'); if (L.phase === 'fin') b.push(L.code ? L.chef ? '<button class="main" data-s="encore">Rejouer</button>' : '' : '<button class="main" data-s="rejouer">Rejouer</button>');
+  const b = []; if (salle && !N.o.seul) b.push(`<button data-s="lien">${L.ouvert ? 'Inviter un ami' : navigator.share ? 'Envoyer le lien' : 'Copier le lien'}</button>`); if (salle && L.chef) b.push('<button class="main" data-s="lancer">Lancer</button>'); if (L.phase === 'fin') b.push(!L.ouvert ? L.chef ? '<button class="main" data-s="encore">Rejouer</button>' : '' : '<button class="main" data-s="rejouer">Rejouer</button>');
   $('sacts').innerHTML = b.join(''); compteSalon();
 }
 function compteSalon() {
   const N = grp, L = N.L; if (!L) return; const s = Math.max(0, Math.ceil((N.fin - performance.now()) / 1000)), M = G.MODES[L.mode], n = L.P.filter(p => p && !p.bot).length, mien = L.moi / M.eq | 0; let t;
-  if (L.phase === 'salle') t = L.code ? (L.chef ? (N.o.seul || n > 1 ? '' : 'Envoie le code à tes amis. ') + 'Touche une place libre pour changer. Des bots prendront le reste.' : 'La personne qui a créé le salon va lancer la partie.') : n < 2 ? `Personne d’autre pour l’instant. Invite tes amis avec un code, ou commence avec des bots dans ${s} s.` : `${n} joueur${n > 1 ? 's' : ''} sur ${L.P.length}. Départ dans ${s} s, des bots prennent les places vides.`;
+  if (L.phase === 'salle') t = !L.ouvert ? (L.chef ? (N.o.seul || n > 1 ? '' : 'Envoie le code à tes amis. ') + 'Touche une place libre pour changer. Des bots prendront le reste.' : 'La personne qui a créé le salon va lancer la partie.') : (n < 2 ? L.invite ? 'On attend tes amis. ' : 'Personne d’autre pour l’instant, invite un ami. ' : `${n} joueurs sur ${L.P.length}. `) + `Départ dans ${s} s, des bots prennent les places vides.`;
   else if (L.phase === 'fin') t = L.champ === mien ? (M.eq > 1 ? 'Ton équipe gagne, bravo !' : 'Tu es le champion, bravo !') : 'Victoire de ' + Array.from({ length: M.eq }, (_, k) => L.P[L.champ * M.eq + k].nom).join(' et ') + '.';
   else { const m = L.T[L.tour].find(m => m.a === mien || m.b === mien), perdu = !m || m.win >= 0 && (m.win ? m.b : m.a) !== mien; t = perdu ? 'Tu es éliminé. Tu peux regarder les combats en cours.' : m.win >= 0 ? 'Tu passes au tour suivant !' : 'Ton combat va commencer.'; if (L.fin) t += ` Prochain tour dans ${s} s.`; else if (m?.win >= 0 || perdu) t += ' Les autres combats se terminent.'; }
   if ($('sinfo').textContent !== t) $('sinfo').textContent = t;
@@ -465,8 +475,8 @@ function compteSalon() {
 $('squitter').onclick = () => versAccueil(quitterNet); $('scode').onclick = () => { const m = $('scode').firstChild; copier(grp.L.code, m); setTimeout(() => { m.textContent = 'Code'; }, 1500); };
 $('salon').addEventListener('click', e => {
   const b = e.target.closest('button'), N = grp; if (!b || !N?.L) return; const { q, v, s } = b.dataset;
-  if (q) N.r.dire('Q', +q); else if (v) N.r.dire('V', +v); else if (s === 'lancer') N.r.dire('D', 0); else if (s === 'inviter') entrerMulti({ mode: N.L.mode, cree: 1 }); else if (s === 'encore') N.r.dire('N', 0); else if (s === 'rejouer') entrerMulti({ mode: N.L.mode, seul: N.o.seul });
-  else if (s === 'lien') partager('#salon-' + N.L.code, 'Rejoins mon salon brawFaFa, code ' + N.L.code, b);
+  if (q) N.r.dire('Q', +q); else if (v) N.r.dire('V', +v); else if (s === 'lancer') N.r.dire('D', 0); else if (s === 'encore') N.r.dire('N', 0); else if (s === 'rejouer') entrerMulti({ mode: N.L.mode, seul: N.o.seul });
+  else if (s === 'lien') { if (N.L.ouvert) N.r.dire('A', 0); partager('#salon-' + N.L.code, 'Rejoins-moi sur brawFaFa, code ' + N.L.code, b); }
 });
 // Le nom des autres joueurs, écrit une fois dans une petite image
 function etiquette(c, f) {
@@ -489,7 +499,7 @@ function pasGroupe(inp) {
 function finCombat() {
   const N = grp, g = N.g; G.fighting = false; if (g.moi >= 0) G.sfx(w.win === moi().team ? 'win' : 'land'); if (g.tours > 1) return retourSalon();
   const h = g.moi < 0 ? 'Combat terminé' : w.win === moi().team ? 'Victoire' : 'Perdu', W = w.F.filter(f => f.team === w.win).sort((a, b) => b.S.ko - a.S.ko)[0];
-  modal(`<h2>${h}</h2><canvas id="pod"></canvas><table class="serre"><tr><th>Combattant</th><th>Éjections</th><th>Dégâts</th><th>Chutes</th></tr>${w.F.map(f => `<tr style="--c:${teint(f)}"><td><b>${f.ch.nom}</b> (${ech(f.nom)})</td><td>${f.S.ko}</td><td>${Math.round(f.S.deg)}</td><td>${f.S.chutes}</td></tr>`).join('')}</table><div class="acts"><button class="main" data-a="mencore">${N.L.code && !N.o.seul ? 'Retour au salon' : 'Rejouer'}</button><button data-a="mchoix">Changer de combattant</button><button data-a="netquit">Accueil</button></div>`);
+  modal(`<h2>${h}</h2><canvas id="pod"></canvas><table class="serre"><tr><th>Combattant</th><th>Éjections</th><th>Dégâts</th><th>Chutes</th></tr>${w.F.map(f => `<tr style="--c:${teint(f)}"><td><b>${f.ch.nom}</b> (${ech(f.nom)})</td><td>${f.S.ko}</td><td>${Math.round(f.S.deg)}</td><td>${f.S.chutes}</td></tr>`).join('')}</table><div class="acts"><button class="main" data-a="mencore">${!N.L.ouvert && !N.o.seul ? 'Retour au salon' : 'Rejouer'}</button><button data-a="mchoix">Changer de combattant</button><button data-a="netquit">Accueil</button></div>`);
   podium = mock(W.ch, { win: 1 });
 }
 
@@ -510,10 +520,10 @@ const majPlein = () => { app.classList.toggle('installe', !!installe()); app.cla
 function partager(ancre, text, b) { const url = location.href.split('#')[0] + ancre; if (navigator.share) navigator.share({ title: 'brawFaFa', text, url }).catch(e => { if (e.name !== 'AbortError') copier(url, b); }); else copier(url, b); }
 const ACTNET = {
   mtableau() { grp?.r.dire('V', 0); retourSalon(); }, mpublic: () => viser({ mode: vise.mode }), mamis: () => vise.mode === '1c1' ? creer() : viser({ mode: vise.mode, cree: 1 }),
-  mbots() { const m = vise.mode; if (G.MODES[m]?.tours > 1) viser({ mode: m, seul: 1 }); else if (m === '1c1') jouer('duel'); else if (m === 'melee') jouer(m); else { cfg.eq = G.MODES[m].eq; jouer('equipe'); } },
-  mserie: () => jouer('serie'), mdeux: () => jouer('deux'),
-  mencore() { const o = grp.o, L = grp.L; if (L.code && !o.seul) retourSalon(); else entrerMulti({ mode: L.mode, seul: o.seul }); }, mchoix() { const o = grp.o, L = grp.L; viser(L.code && !o.seul ? L.P.some((p, i) => p && !p.bot && i !== L.moi) ? { mode: L.mode, code: L.code } : { mode: L.mode, cree: 1 } : { mode: L.mode, seul: o.seul }); w = null; podium = null; },
-  creer, netquit: () => versAccueil(quitterNet), netok: pret, netsel() { modal(''); w = null; podium = null; net.s = null; net.ok = net.n; envoiEtat(); openSelect(); }, netmenu() { quitterNet(); enLigne(); },
+  mseul: () => viser({ mode: vise.mode, seul: 1 }), mtrain: () => jouer('train'), mbots1: () => jouer('duel'), mbots2() { cfg.eq = 2; jouer('equipe'); }, mbots3() { cfg.eq = 3; jouer('equipe'); },
+  mdeux: () => jouer('deux'),
+  mencore() { const o = grp.o, L = grp.L; if (!L.ouvert && !o.seul) retourSalon(); else entrerMulti({ mode: L.mode, seul: o.seul }); }, mchoix() { const o = grp.o, L = grp.L; viser(!L.ouvert && !o.seul ? L.P.some((p, i) => p && !p.bot && i !== L.moi) ? { mode: L.mode, code: L.code } : { mode: L.mode, cree: 1 } : { mode: L.mode, seul: o.seul }); w = null; podium = null; },
+  creer, netquit: () => versAccueil(quitterNet), netok: pret, netsel() { modal(''); w = null; podium = null; net.s = null; net.ok = net.n; envoiEtat(); openSelect(); }, netmenu() { quitterNet(); ami(); },
   copier() { copier(net.code, $('card').querySelector('[data-a=copier]')); },
   lien() { partager('#partie-' + net.code, 'Viens m’affronter sur brawFaFa, code ' + net.code, $('card').querySelector('[data-a=lien]')); },
 };
