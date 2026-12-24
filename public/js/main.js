@@ -40,6 +40,7 @@ addEventListener('pointerdown', () => { try { window.focus(); } catch {} });
 
 // Six combattants à l'accueil : trois devant, trois sur des rochers derrière
 const poster = [[7, -148, -118, 1, 150], [15, 14, -168, 1, 60], [6, 158, -112, -1, 260], [9, -104, 0, 1, 110], [2, 124, 0, -1, 200], [0, 8, 6, 1, 30]].map(([k, x, y, face, wait], i) => mock(chars[k], { x, y, face, wait, i, fond: i < 3 }));
+[...document.querySelector('nav').children].forEach((b, i) => b.style.setProperty('--i', i));
 document.querySelector('nav').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   const m = b.dataset.mode; if (m === 'net') enLigne(); else if (m === 'train') jouer(m); else if (m) avecQui(m === 'tournoi' ? cfg.format : m); else if ('help' in b.dataset) help();
@@ -258,7 +259,7 @@ function title(c) {
   c.setTransform(z, 0, 0, z, X, Y); const L = ['nS', 'n3', 'sL', 'dS'], fl = f => calm ? 0 : Math.sin(G.now * .025 + f.i * 2) * 5;
   for (const f of poster) if (f.fond) G.rocher(c, f.x, f.y + fl(f), f.i); G.socle(c);
   for (const f of poster) {
-    if (!calm) demo(f, L, 190); const y = f.y; f.y += f.fond ? fl(f) : 0; c.fillStyle = 'rgba(12,6,34,.4)'; c.beginPath(); c.ellipse(f.x, f.y + 4, f.fond ? 26 : 36, 6, 0, 0, 7); c.fill();
+    if (!calm) demo(f, L, 190); const y = f.y; f.y += (f.fond ? fl(f) : 0) - chute(f.i) * 460; c.fillStyle = 'rgba(12,6,34,.4)'; c.beginPath(); c.ellipse(f.x, f.y + 4, f.fond ? 26 : 36, 6, 0, 0, 7); c.fill();
     G.fighter(c, f, { s: (f.fond ? .92 : 1.24) / Math.sqrt(f.ch.taille) }); if (f.a && f.a.k !== 'nS' && !f.fond) { c.save(); G.swoosh(c, f); c.restore(); } f.y = y;
   }
   c.setTransform(1, 0, 0, 1, 0, 0); G.braises(c, vw, vh, calm ? 0 : G.now, dpr);
@@ -279,9 +280,39 @@ function preview() {
   pvf.y = lerp(pvf.y, pvf.haut || 0, .3); pvf.gr = pvf.y < -8 ? null : 1; if (pvf.st === 'free') pvf.a = null; x.save(); x.scale(1.2, 1.2); G.fighter(x, pvf); G.swoosh(x, pvf); x.restore(); x.setTransform(1, 0, 0, 1, 0, 0);
 }
 
+// --- Retour à l'accueil : le combattant est éjecté vers l'écran, une étoile à sa couleur recouvre tout,
+// puis elle s'ouvre sur l'accueil où l'affiche retombe en place.
+let voyage = 0, arrivee = 0;
+function etoile(x, X, Y, r, a) { x.beginPath(); for (let i = 0; i < 28; i++) { const q = a + i * Math.PI / 14, z = r * (i % 2 ? .62 : 1); x.lineTo(X + Math.cos(q) * z, Y + Math.sin(q) * z); } x.closePath(); }
+function versAccueil(quitter) {
+  if (voyage) return; if (screen !== 'fight' && screen !== 'salon') return quitter();
+  if (calm) { quitter(); return; }
+  const ch = (w && moi()?.ch) || chars[cfg.ch[0]], c = document.createElement('canvas'), x = c.getContext('2d'), f = mock(ch, { st: 'stun', stun: 30, gr: null }), t0 = performance.now(); let mi = 0;
+  c.id = 'voyage'; app.append(c); modal(''); G.resetPad(); G.fighting = false; paused = 1; voyage = 1; G.sfx('ko');
+  const image = () => {
+    const t = (performance.now() - t0) / 1000, d = fit(c, c, 1.5), W = c.width, H = c.height, D = Math.hypot(W, H), X = W * .5, Y = H * .5;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
+    if (t < .62) {
+      const u = Math.min(1, t / .5), e = u * u * u; // l'étoile grandit derrière lui
+      for (const [q, cl] of [[1.16, G.INK], [1, ch.col], [.72, ch.fx], [.4, '#fff6e3']]) { x.fillStyle = cl; etoile(x, X, Y, D * 1.05 * e * q * (cl === ch.col ? 1 : q > 1 ? 1 : .8), t * 1.6); x.fill(); }
+      const v = Math.min(1, t / .55), k = H / 420 * (.5 + 3.4 * v * v), px = W * (.12 + .38 * v), py = H * (1.05 - .55 * Math.sin(v * Math.PI / 2));
+      x.save(); x.translate(px, py); x.rotate(v * Math.PI * 4); x.scale(k, k); x.translate(0, 46); G.fighter(x, f, { snap: 1, s: 1 / ch.taille }); x.restore();
+    } else {
+      if (!mi) { mi = 1; quitter(); paused = 0; arrivee = G.now; app.classList.add('arrive'); G.sfx('go'); }
+      const u = Math.min(1, (t - .62) / .5), r = D * .95 * u * u; x.fillStyle = ch.col; x.fillRect(0, 0, W, H);
+      x.fillStyle = G.INK; etoile(x, X, Y, r * 1.12 + 6 * d * u, 1 + t); x.fill(); x.globalCompositeOperation = 'destination-out'; etoile(x, X, Y, r, 1 + t); x.fill(); x.globalCompositeOperation = 'source-over';
+      if (u >= 1) { c.remove(); voyage = 0; setTimeout(() => app.classList.remove('arrive'), 700); return; }
+    }
+    requestAnimationFrame(image);
+  };
+  image();
+}
+// Chute avec rebond de l'affiche, chacun son tour. Renvoie la hauteur restante, de 1 à 0.
+const chute = i => { const t = (G.now - arrivee) / 60 - .12 - i * .07; if (!arrivee || t > 1) return 0; if (t < 0) return 1; return t < .36 ? 1 - (t / .36) ** 2 : t < .62 ? .09 * (1 - ((t - .49) / .13) ** 2) : 0; };
+
 // --- Pause, aide, résultat
 const sndBtns = () => `<button data-a="mus">Musique : ${cfg.snd.m ? 'oui' : 'non'}</button><button data-a="snd">Sons : ${cfg.snd.s ? 'oui' : 'non'}</button>`;
-function pause() { if (!w || screen !== 'fight' || ended || app.classList.contains('modal')) return; if (net || grp && !grp.o.seul) { G.resetPad(); G.fighting = false; modal(`<h2>Partie en ligne</h2><p>Le combat continue pendant ce temps.</p><div class="acts"><button class="main" data-a="play">Reprendre</button><button data-a="help">Commandes</button>${sndBtns()}${grp?.S?.spect ? '<button data-a="mtableau">Retour au tableau</button>' : ''}<button data-a="netquit">Quitter ${grp && G.MODES[grp.L.mode].tours > 1 ? 'le tournoi' : 'la partie'}</button></div>`); return; } paused = 1; G.resetPad(); G.fighting = false; modal(`<h2>Pause</h2><div class="acts"><button class="main" data-a="play">Reprendre</button><button data-a="help">Commandes</button>${w.train ? '<button data-a="zero">Remettre les dégâts à zéro</button>' : ''}${grp ? '' : '<button data-a="again">Recommencer</button>'}${sndBtns()}${grp?.S?.spect ? '<button data-a="mtableau">Retour au tableau</button>' : ''}<button data-a="${grp ? 'netquit' : 'quit'}">${grp?.L?.T.length && G.MODES[grp.L.mode].tours > 1 ? 'Quitter le tournoi' : 'Quitter le combat'}</button></div>`); }
+function pause() { if (voyage || !w || screen !== 'fight' || ended || app.classList.contains('modal')) return; if (net || grp && !grp.o.seul) { G.resetPad(); G.fighting = false; modal(`<h2>Partie en ligne</h2><p>Le combat continue pendant ce temps.</p><div class="acts"><button class="main" data-a="play">Reprendre</button><button data-a="help">Commandes</button>${sndBtns()}${grp?.S?.spect ? '<button data-a="mtableau">Retour au tableau</button>' : ''}<button data-a="netquit">Quitter ${grp && G.MODES[grp.L.mode].tours > 1 ? 'le tournoi' : 'la partie'}</button></div>`); return; } paused = 1; G.resetPad(); G.fighting = false; modal(`<h2>Pause</h2><div class="acts"><button class="main" data-a="play">Reprendre</button><button data-a="help">Commandes</button>${w.train ? '<button data-a="zero">Remettre les dégâts à zéro</button>' : ''}${grp ? '' : '<button data-a="again">Recommencer</button>'}${sndBtns()}${grp?.S?.spect ? '<button data-a="mtableau">Retour au tableau</button>' : ''}<button data-a="${grp ? 'netquit' : 'quit'}">${grp?.L?.T.length && G.MODES[grp.L.mode].tours > 1 ? 'Quitter le tournoi' : 'Quitter le combat'}</button></div>`); }
 function help() {
   const t = app.classList.contains('touch'), row = (a, b) => `<tr><th>${a}</th><td>${b}</td></tr>`, k = s => s.split(' ').map(q => `<kbd>${q}</kbd>`).join(' ');
   const ch = chars[cfg.ch[0]];
@@ -307,11 +338,11 @@ $('card').onclick = e => {
   const back = () => { modal(''); paused = 0; if (w && screen === 'fight') G.fighting = true; };
   if (a === 'play') back(); else if (a === 'help') help(); else if (a === 'close') { modal(''); if (screen === 'fight') { if (paused) pause(); else G.fighting = true; } }
   else if (a === 'zero') { for (const f of w.F) f.dmg = 0; back(); } else if (a === 'again') begin(); else if (a === 'serie') { step = 2; $('go').onclick(); }
-  else if (a === 'change') { modal(''); w = null; openSelect(); } else if (a === 'quit') { modal(''); w = null; podium = null; show('title'); }
+  else if (a === 'change') { modal(''); w = null; openSelect(); } else if (a === 'quit') versAccueil(() => { modal(''); w = null; podium = null; show('title'); });
   else { const k = a === 'mus' ? 'm' : 's'; cfg.snd[k] ^= 1; G.sound(cfg.snd); save(); e.target.textContent = `${k === 'm' ? 'Musique' : 'Sons'} : ${cfg.snd[k] ? 'oui' : 'non'}`; }
 };
 $('bpause').onclick = pause;
-addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat) { if (app.classList.contains('modal')) { if (!ended) $('card').querySelector('[data-a=play],[data-a=close]')?.click(); } else if (screen === 'fight') pause(); else if (screen === 'salon') quitterNet(); else if (net) quitterNet(); else show('title'); } });
+addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat && !voyage) { if (app.classList.contains('modal')) { if (!ended) $('card').querySelector('[data-a=play],[data-a=close]')?.click(); } else if (screen === 'fight') pause(); else if (screen === 'salon') versAccueil(quitterNet); else if (net) quitterNet(); else show('title'); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !net && (!grp || grp.o.seul)) pause(); });
 
 // --- Partie privée en ligne
@@ -431,7 +462,7 @@ function compteSalon() {
   else { const m = L.T[L.tour].find(m => m.a === mien || m.b === mien), perdu = !m || m.win >= 0 && (m.win ? m.b : m.a) !== mien; t = perdu ? 'Tu es éliminé. Tu peux regarder les combats en cours.' : m.win >= 0 ? 'Tu passes au tour suivant !' : 'Ton combat va commencer.'; if (L.fin) t += ` Prochain tour dans ${s} s.`; else if (m?.win >= 0 || perdu) t += ' Les autres combats se terminent.'; }
   if ($('sinfo').textContent !== t) $('sinfo').textContent = t;
 }
-$('squitter').onclick = () => quitterNet(); $('scode').onclick = () => { const m = $('scode').firstChild; copier(grp.L.code, m); setTimeout(() => { m.textContent = 'Code'; }, 1500); };
+$('squitter').onclick = () => versAccueil(quitterNet); $('scode').onclick = () => { const m = $('scode').firstChild; copier(grp.L.code, m); setTimeout(() => { m.textContent = 'Code'; }, 1500); };
 $('salon').addEventListener('click', e => {
   const b = e.target.closest('button'), N = grp; if (!b || !N?.L) return; const { q, v, s } = b.dataset;
   if (q) N.r.dire('Q', +q); else if (v) N.r.dire('V', +v); else if (s === 'lancer') N.r.dire('D', 0); else if (s === 'inviter') entrerMulti({ mode: N.L.mode, cree: 1 }); else if (s === 'encore') N.r.dire('N', 0); else if (s === 'rejouer') entrerMulti({ mode: N.L.mode, seul: N.o.seul });
@@ -482,7 +513,7 @@ const ACTNET = {
   mbots() { const m = vise.mode; if (G.MODES[m]?.tours > 1) viser({ mode: m, seul: 1 }); else if (m === '1c1') jouer('duel'); else if (m === 'melee') jouer(m); else { cfg.eq = G.MODES[m].eq; jouer('equipe'); } },
   mserie: () => jouer('serie'), mdeux: () => jouer('deux'),
   mencore() { const o = grp.o, L = grp.L; if (L.code && !o.seul) retourSalon(); else entrerMulti({ mode: L.mode, seul: o.seul }); }, mchoix() { const o = grp.o, L = grp.L; viser(L.code && !o.seul ? L.P.some((p, i) => p && !p.bot && i !== L.moi) ? { mode: L.mode, code: L.code } : { mode: L.mode, cree: 1 } : { mode: L.mode, seul: o.seul }); w = null; podium = null; },
-  creer, netquit: quitterNet, netok: pret, netsel() { modal(''); w = null; podium = null; net.s = null; net.ok = net.n; envoiEtat(); openSelect(); }, netmenu() { quitterNet(); enLigne(); },
+  creer, netquit: () => versAccueil(quitterNet), netok: pret, netsel() { modal(''); w = null; podium = null; net.s = null; net.ok = net.n; envoiEtat(); openSelect(); }, netmenu() { quitterNet(); enLigne(); },
   copier() { copier(net.code, $('card').querySelector('[data-a=copier]')); },
   lien() { partager('#partie-' + net.code, 'Viens m’affronter sur brawFaFa, code ' + net.code, $('card').querySelector('[data-a=lien]')); },
 };
