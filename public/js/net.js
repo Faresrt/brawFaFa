@@ -23,13 +23,13 @@ function remettre(w, s) {
   s.F.forEach((n, i) => poser(w.F[i], n, VUE)); poser(w, s.w, VUEW);
 }
 function empreinte(s) {
-  let h = 2166136261; const t = JSON.stringify([s.w.t, s.w.rs, s.w.colere, s.w.P.length, ...s.F.map(f => [f.x, f.y, f.vx, f.vy, f.dmg, f.st, f.t, f.stocks, f.ult, f.wi])]);
+  let h = 2166136261; const t = JSON.stringify([s.w.t, s.w.rs, s.w.colere, s.w.P.length, ...s.F.map(f => [f.x, f.y, f.vx, f.vy, f.dmg, f.st, f.t, f.stocks, f.ult])]);
   for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return h | 0;
 }
 G.photo = photo; G.remettre = remettre; G.empreinte = empreinte;
 
 // --- Commandes d'une image sur 16 bits
-const B = ['jump', 'light', 'heavy', 'dodge', 'ult', 'swap'], cran = v => Math.max(0, Math.min(16, Math.round((+v || 0) * 8) + 8));
+const B = ['jump', 'light', 'grab', 'dodge', 'ult'], cran = v => Math.max(0, Math.min(16, Math.round((+v || 0) * 8) + 8));
 const coder = i => cran(i.x) | cran(i.y) << 5 | B.reduce((n, b, k) => n | (i[b] ? 1 << 10 + k : 0), 0);
 const lire = n => { const i = { x: ((n & 31) - 8) / 8, y: ((n >> 5 & 31) - 8) / 8 }; B.forEach((b, k) => { i[b] = n >> 10 + k & 1; }); return i; };
 const RIEN = coder(G.noInput());
@@ -158,13 +158,13 @@ G.salon = (code, hote, jeton, cb) => {
   return { etat(e) { const t = JSON.stringify(e); if (t !== etat) { etat = t; L.dire('E' + t); } }, jeu(g) { L.dire('G' + JSON.stringify(g)); }, quitter() { L.dire('B'); L.couper(); } };
 };
 
-// Tournoi ou combat en équipes (js/arene.js). o : {mode, code, cree, seul, reprise, jeton, nom, ch, ar}. seul = tout se passe dans la page, avec des bots.
+// Tournoi ou combat en équipes (js/arene.js). o : {mode, code, cree, seul, reprise, jeton, nom, ch, lv}. lv = niveau des bots. seul = tout se passe dans la page, avec des bots.
 // cb : lien(oui), salon(état), combat(description), erreur(message)
 const REFUS = { inconnu: 'Aucun salon ouvert avec ce code.', commence: 'Ce salon a déjà commencé.', plein: 'Ce salon est complet.', stop: 'Trop de parties sont ouvertes en ce moment. Réessaie dans un instant.', fini: 'Cette partie est terminée.', salut: 'Recharge la page pour avoir la dernière version du jeu.' };
 G.multi = (o, cb) => {
   let C = null, ecart = 0, rtt = Infinity, L; const vus = new Set();
   const heure = () => Date.now() + ecart;
-  const salut = () => 'J' + JSON.stringify({ v: G.VERSION, m: o.mode, c: o.code || undefined, cree: o.cree ? 1 : 0, rep: o.reprise ? 1 : 0, nom: o.nom, ch: o.ch, ar: o.ar, j: o.jeton, ...(C ? { id: C.id, a: C.S.avoir() } : {}) });
+  const salut = () => 'J' + JSON.stringify({ v: G.VERSION, m: o.mode, c: o.code || undefined, cree: o.cree ? 1 : 0, rep: o.reprise ? 1 : 0, lv: o.lv, nom: o.nom, ch: o.ch, j: o.jeton, ...(C ? { id: C.id, a: C.S.avoir() } : {}) });
   const horloge = () => 'P' + Date.now();
   function lire(m) {
     const d = m[0] === 'P' ? null : objet(m), S = C?.S;

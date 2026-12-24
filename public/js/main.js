@@ -2,14 +2,14 @@
 {
 const $ = i => document.getElementById(i), app = $('app'), view = $('view'), cv = $('cv'), ctx = cv.getContext('2d'), fd = $('fond'), fctx = fd.getContext('2d', { alpha: false });
 const R = Math.random, { clamp, lerp, chars, stages } = G, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SLOT = ['#ff3d6e', '#2aa8ff', '#ffb800', '#31c46c'], LV = ['Facile', 'Normal', 'Difficile'];
+const SLOT = ['#ff3d6e', '#2aa8ff', '#ffb800', '#31c46c'], LV = ['Facile', 'Normal', 'Difficile', 'Extrême', 'Hardcore'];
 // En équipes, chaque camp a ses teintes : bleu ou rouge.
 const EQUIPE = [['#2aa8ff', '#6fd3ff', '#2f6bf0'], ['#ff3d6e', '#ff8f5a', '#d6245a']], teint = f => w?.eq > 1 ? EQUIPE[f.team][f.i % w.eq] : SLOT[f.i];
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('fracas.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('fracas.' + k, JSON.stringify(v)); } catch {} } };
-const cfg = { mode: 'duel', ch: [0, -1], ar: [0, 0], stage: 0, lv: 1, format: '1v1', snd: { s: 1, m: 1 }, ...store.get('cfg', {}) };
-const save = () => store.set('cfg', { ch: cfg.ch, ar: cfg.ar, stage: cfg.stage, lv: cfg.lv, format: cfg.format, snd: cfg.snd });
+const cfg = { mode: 'duel', ch: [0, -1], stage: 0, lv: 1, eq: 2, format: '1v1', snd: { s: 1, m: 1 }, ...store.get('cfg', {}) };
+const save = () => store.set('cfg', { ch: cfg.ch, stage: cfg.stage, lv: cfg.lv, format: cfg.format, snd: cfg.snd });
 G.now = 0; G.sound(cfg.snd);
-const VERSION = G.VERSION; let net = null, grp = null; // partie à deux en ligne, ou salon de tournoi et de 3 contre 3
+const VERSION = G.VERSION; let net = null, grp = null; // partie à deux en ligne, ou salon à plusieurs
 let w = null, screen = 'title', paused = 0, intro = 0, acc = 0, last = 0, cam = { x: 0, y: -120, z: .6 }, shake = 0, flash = 0, fx = [], serie = null, slow = 0, ended = 0, tipT = 0;
 
 // --- Taille du canevas
@@ -20,7 +20,7 @@ const size = () => { const s = getComputedStyle($('probe')); ins = { t: parseFlo
 const ro = new ResizeObserver(size); ro.observe(view); size();
 
 // --- Portraits et combattants de démonstration
-const mock = (ch, o) => ({ ch, k: ch.armes[o?.wi || 0], i: 0, x: 0, y: 0, vx: 0, vy: 0, face: 1, gr: 1, st: 'free', t: 0, a: null, inv: 0, charge: 0, dmg: 0, stun: 0, ...o });
+const mock = (ch, o) => ({ ch, k: ch.arme, i: 0, x: 0, y: 0, vx: 0, vy: 0, face: 1, gr: 1, st: 'free', t: 0, a: null, inv: 0, charge: 0, dmg: 0, stun: 0, ...o });
 function portrait(c, ch) {
   const x = c.getContext('2d'), n = c.width; x.fillStyle = ch.col; x.fillRect(0, 0, n, n); x.fillStyle = 'rgba(255,255,255,.28)'; x.beginPath(); x.arc(n * .5, n * .5, n * .4, 0, 7); x.fill();
   x.save(); x.translate(n * .47, n * 1.32); x.scale(n / 74, n / 74); G.fighter(x, mock(ch), { snap: 1, s: 1 / ch.taille }); x.restore();
@@ -38,86 +38,96 @@ const modal = html => { app.classList.toggle('modal', !!html); $('card').innerHT
 addEventListener('click', e => { if (e.target.closest('button')) G.sfx('ui'); });
 addEventListener('pointerdown', () => { try { window.focus(); } catch {} });
 
-// Les six combattants de l'accueil : trois devant, trois sur des rochers derrière
-const poster = [[2, -148, -118, 1, 150, 0], [3, 14, -168, 1, 60, 1], [5, 158, -112, -1, 260, 0], [1, -104, 0, 1, 110, 0], [4, 124, 0, -1, 200, 1], [0, 8, 6, 1, 30, 0]].map(([k, x, y, face, wait, wi], i) => mock(chars[k], { x, y, face, wait, wi, i, fond: i < 3 }));
+// Six combattants à l'accueil : trois devant, trois sur des rochers derrière
+const poster = [[7, -148, -118, 1, 150], [15, 14, -168, 1, 60], [6, 158, -112, -1, 260], [9, -104, 0, 1, 110], [2, 124, 0, -1, 200], [0, 8, 6, 1, 30]].map(([k, x, y, face, wait], i) => mock(chars[k], { x, y, face, wait, i, fond: i < 3 }));
 document.querySelector('nav').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.mode === 'net') enLigne(); else if (b.dataset.mode === 'tournoi' || b.dataset.mode === '3v3') choixMulti(b.dataset.mode === '3v3' ? '3v3' : cfg.format); else if (b.dataset.mode) { cfg.mode = b.dataset.mode; openSelect(); } else if ('help' in b.dataset) help();
+  const m = b.dataset.mode; if (m === 'net') enLigne(); else if (m === 'train') jouer(m); else if (m) avecQui(m === 'tournoi' ? cfg.format : m); else if ('help' in b.dataset) help();
 };
 const arrow = d => `<svg viewBox="0 0 24 24"><path d="${d === 'u' ? 'M13 2L5 14h6l-1 8 9-13h-7z' : d === 'n' ? 'M12 9a3 3 0 1 0 .01 0' : d === 's' ? 'M3 12h17M14 5l7 7-7 7' : 'M12 3v17M5 14l7 7 7-7'}"/></svg>`;
-let slot = 0, step = 1, mv = 'ult'; const pvf = mock(chars[0]);
+let slot = 0, step = 1, mv = 'c0'; const pvf = mock(chars[0]);
+const jouer = m => { modal(''); cfg.mode = m; openSelect(); };
 function openSelect() { slot = 0; step = 1; show('select'); drawSelect(); }
 const second = () => cfg.mode === 'duel' || cfg.mode === 'deux' || cfg.mode === 'train', two = () => cfg.mode === 'deux';
 function seg(el, names, cur, cb) { el.innerHTML = names.map((n, i) => `<button aria-pressed="${i === cur}">${n}</button>`).join(''); [...el.children].forEach((b, i) => b.onclick = () => cb(i)); }
 const ros = $('roster');
-chars.forEach((ch, i) => { const b = document.createElement('button'); b.style.setProperty('--c', ch.col); b.setAttribute('aria-label', ch.nom); b.append(faceTag(i)); b.onclick = () => { if (cfg.ch[slot] !== i) cfg.ar[slot] = 0; cfg.ch[slot] = i; save(); drawSelect(); }; ros.append(b); });
+chars.forEach((ch, i) => { const b = document.createElement('button'); b.style.setProperty('--c', ch.col); b.setAttribute('aria-label', ch.nom); b.append(faceTag(i)); b.onclick = () => { cfg.ch[slot] = i; save(); drawSelect(); }; ros.append(b); });
 { const b = document.createElement('button'); b.textContent = '?'; b.style.setProperty('--c', '#fff6e3'); b.setAttribute('aria-label', 'Adversaire au hasard'); b.onclick = () => { cfg.ch[1] = -1; save(); drawSelect(); }; ros.append(b); }
 stages.forEach((s, i) => { const b = document.createElement('button'), c = document.createElement('canvas'), n = document.createElement('span'); c.width = 600; c.height = 340; n.textContent = s.nom; b.append(c, n); b.onclick = () => { cfg.stage = i; save(); drawSelect(); }; $('arenas').append(b); });
 let thumbs = 0;
 function thumbNext() { if (thumbs < stages.length && screen === 'select' && step === 2) { G.thumb($('arenas').children[thumbs].firstChild, stages[thumbs]); thumbs++; requestAnimationFrame(thumbNext); } }
 function drawSelect() {
   const serial = cfg.mode === 'serie', multi = cfg.mode === 'multi', last = step === 2 || serial || multi; $('select').dataset.step = step;
-  if (two() && cfg.ch[1] < 0) cfg.ch[1] = (cfg.ch[0] + 1) % 6;
+  if (two() && cfg.ch[1] < 0) cfg.ch[1] = (cfg.ch[0] + 1) % chars.length;
   const i = cfg.ch[slot], ch = chars[i];
-  $('go').textContent = net ? step === 2 || !net.hote ? 'Prêt' : 'Suivant' : multi ? 'Entrer' : last ? 'Combattre' : 'Suivant'; $('select').querySelector('h2').textContent = step === 2 ? 'Choisis l’arène' : { duel: 'Duel', serie: 'Série', melee: 'Mêlée à quatre', deux: 'Deux joueurs', train: 'Entraînement', net: net && 'Partie ' + net.code, multi: multi && (vise.code ? 'Salon ' + vise.code : NOMM[vise.mode]) }[cfg.mode];
-  $('slots').innerHTML = $('level').innerHTML = '';
+  $('go').textContent = net ? step === 2 || !net.hote ? 'Prêt' : 'Suivant' : multi ? 'Entrer' : last ? 'Combattre' : 'Suivant'; $('select').querySelector('h2').textContent = step === 2 ? 'Choisis l’arène' : { duel: '1 vs 1', serie: 'Série', melee: 'Mêlée à 4', equipe: cfg.eq + ' vs ' + cfg.eq, deux: 'Deux joueurs', train: 'Entraînement', net: net && 'Partie ' + net.code, multi: multi && (vise.code ? 'Salon ' + vise.code : NOMM[vise.mode]) }[cfg.mode];
+  $('slots').innerHTML = '';
   if (second()) seg($('slots'), two() ? ['Joueur 1', 'Joueur 2'] : ['Toi', cfg.mode === 'train' ? 'Mannequin' : 'Adversaire'], slot, k => { slot = k; drawSelect(); });
-  const lev = el => seg(el, LV, cfg.lv, k => { cfg.lv = k; save(); drawSelect(); });
-  if (serial) lev($('slots')); else if (!two() && cfg.mode !== 'train' && !net && !multi) lev($('level'));
   if (step === 2) { [...$('arenas').children].forEach((b, k) => b.setAttribute('aria-pressed', k === cfg.stage)); requestAnimationFrame(thumbNext); return; }
-  [...ros.children].forEach((b, k) => b.setAttribute('aria-pressed', k === (i < 0 ? 6 : i))); ros.lastChild.style.display = slot === 1 && !two() ? '' : 'none';
-  $('armes').innerHTML = '';
-  if (!ch) { $('pvname').innerHTML = '<h3>Au hasard</h3>'; $('info').innerHTML = '<p></p><p id="desc">L’adversaire sera tiré au sort à chaque combat. Touche un visage pour en choisir un.</p>'; return; }
+  [...ros.children].forEach((b, k) => b.setAttribute('aria-pressed', k === (i < 0 ? chars.length : i))); ros.classList.toggle('hasard', slot === 1 && !two());
+  if (!ch) { pvU = null; $('pvname').innerHTML = '<h3>Au hasard</h3>'; $('info').innerHTML = '<p id="desc">L’adversaire sera tiré au sort à chaque combat. Touche un visage pour en choisir un.</p>'; return; }
   if (pvU && pvU.F[0].ch !== ch) pvU = null;
-  const kit = ch.armes[cfg.ar[slot] %= 3];
-  if (pvf.k !== kit) { if (pvf.ch !== ch) pvf.rb = null; pvU = null; Object.assign(pvf, mock(ch, { wi: cfg.ar[slot] }), { wait: 30, n: 0 }); mv = 'nS'; }
-  ch.armes.forEach((a, k) => { const b = document.createElement('button'), i = document.createElement('canvas'), n = document.createElement('span'); i.width = i.height = 96; const x = i.getContext('2d'); x.translate(48, 48); G.iconeArme(x, ch, a.type, .92); n.textContent = a.type === 'canon' ? 'Canon' : { gants: 'Gants', lance: ch.id === 'isae' ? 'Trident' : 'Lance', marteau: ch.id === 'tok' ? 'Clé' : 'Marteau', arc: 'Arc', orbe: 'Orbe', chaine: 'Chaîne', hache: 'Hache', faux: 'Faux', dagues: 'Dagues', eventails: 'Éventails', bouclier: 'Bouclier' }[a.type]; b.append(i, n); b.setAttribute('aria-pressed', a === kit); b.onclick = () => { cfg.ar[slot] = k; save(); drawSelect(); }; $('armes').append(b); });
-  $('pvname').innerHTML = `<h3>${ch.nom}</h3><p>${ch.titre}</p><p class="tr">${kit.trait}</p>`;
-  $('info').innerHTML = `<p>${kit.nom} : ${kit.trait.toLowerCase()}.</p><div class="stats">${Object.entries(G.stats(ch, kit)).map(([k, v]) => `<div>${k}<i style="--v:${v * 10}%"></i></div>`).join('')}</div><div class="moves">` +
-    [['nS', 'n'], ['sS', 's'], ['dS', 'd'], ['ult', 'u']].map(([k, d]) => `<button data-k="${k}" aria-pressed="${k === mv}">${arrow(d)}<span>${(kit.m[k] || ch.ult).nom}</span></button>`).join('') + `</div><p id="desc"></p><div class="liste"><p>Combos</p>${kit.combos.map(c => `<div>${c.nom}${notes(c.seq)}</div>`).join('')}</div>`;
-  $('desc').textContent = (kit.m[mv] || ch.ult).txt;
+  const kit = ch.arme, M = kit.m;
+  if (pvf.ch !== ch) { pvU = null; Object.assign(pvf, mock(ch), { rb: null, wait: 30, n: 0, suite: null }); mv = 'c0'; }
+  $('pvname').innerHTML = `<h3>${ch.nom}</h3><p>${kit.nom}</p>`;
+  $('info').innerHTML = `<p id="atout"><b>${ch.style}.</b> ${ch.atout}</p><div class="stats">${Object.entries(G.stats(ch)).map(([k, v]) => `<div>${k}<i style="--v:${v * 10}%"></i></div>`).join('')}</div>
+  <div class="onglets seg">${['Combos', 'Coups chargés'].map((n, k) => `<button data-o="${k}" aria-pressed="${k === onglet}">${n}</button>`).join('')}</div><div class="volet" data-o="${onglet}">
+  <div class="liste">${kit.combos.map((c, k) => `<button data-k="c${k}" aria-pressed="${mv === 'c' + k}"><b>${c.nom}</b>${notes(c.seq)}</button>`).join('')}</div>
+  <div class="moves">${[['ult', 'u'], ['nS', 'n'], ['sS', 's'], ['dS', 'd']].map(([k, d]) => `<button data-k="${k}" aria-pressed="${k === mv}">${arrow(d)}<span><b>${(M[k] || ch.ult).nom}</b>${(M[k] || ch.ult).txt}</span></button>`).join('')}</div></div>`;
 }
-$('info').onclick = e => { const b = e.target.closest('button'); if (!b) return; mv = b.dataset.k; drawSelect(); if (mv === 'ult') ultDemo(); else { pvU = null; Object.assign(pvf, { st: 'free', a: null, t: 0, wait: 2, force: mv }); } };
+let onglet = 0;
+$('info').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; if (b.dataset.o) { onglet = +b.dataset.o; return drawSelect(); }
+  const y = $('info').scrollTop; mv = b.dataset.k; drawSelect(); $('info').scrollTop = y; if (mv === 'ult') return ultDemo();
+  // Un combo touché dans la liste est rejoué en entier dans l'aperçu.
+  pvU = null; const c = mv[0] === 'c' && pvf.k.combos[+mv[1]]; Object.assign(pvf, { st: 'free', a: null, t: 0, wait: 2, y: 0, suite: c ? [...c.seq] : [mv] });
+};
 $('back').onclick = () => { if (step === 2) { step = 1; drawSelect(); } else if (net) quitterNet(); else show('title'); };
 $('go').onclick = () => { if (cfg.mode === 'multi') return entrerMulti(vise); if (net && (step === 2 || !net.hote)) return pret(); if (step === 1 && cfg.mode !== 'serie') { step = 2; drawSelect(); return; } serie = cfg.mode === 'serie' ? { n: 0, foes: chars.map((_, i) => i).filter(i => i !== cfg.ch[0]).sort(() => R() - .5) } : null; begin(); };
 // Démonstration de l'ultime dans l'aperçu : un vrai mini-combat contre un mannequin.
 let pvU = null;
-function ultDemo() { pvU = G.world(stages[cfg.stage], [{ ch: pvf.ch, wi: cfg.ar[slot] }, { ch: chars[(chars.indexOf(pvf.ch) + 3) % 6] }], { train: 1 }); pvU.F[0].x = -150; pvU.F[1].x = 60; pvU.F[0].ult = 100; pvU.n = 0; }
+function ultDemo() { pvU = G.world(stages[cfg.stage], [{ ch: pvf.ch }, { ch: chars[(chars.indexOf(pvf.ch) + 3) % chars.length] }], { train: 1 }); pvU.F[0].x = -150; pvU.F[1].x = 60; pvU.F[0].ult = 100; pvU.n = 0; }
 
 // --- Mise en place d'un combat
 const moi = () => w.F[grp ? Math.max(0, grp.g.moi) : net ? net.i : 0];
-const rand = not => { let k; do k = R() * 6 | 0; while (not.includes(k)); return k; };
+const rand = not => { let k; do k = R() * chars.length | 0; while (not.includes(k)); return k; };
 function begin(en) {
-  modal(''); app.classList.remove('cine'); hud.c = false; const me = cfg.ch[0], J = [{ ch: chars[me], wi: cfg.ar[0], hum: 1, nom: cfg.mode === 'deux' ? 'J1' : 'Toi' }], bot = (k, lv, o) => ({ ch: chars[k], wi: R() * 3 | 0, ai: { lv }, nom: 'Ordi', ...o });
+  modal(''); app.classList.remove('cine'); hud.c = false; const me = cfg.ch[0], J = [{ ch: chars[me], hum: 1, nom: cfg.mode === 'deux' ? 'J1' : 'Toi' }], bot = (k, lv, o) => ({ ch: chars[k], ai: { lv }, nom: 'Ordi', ...o });
   let st = stages[cfg.stage];
-  if (en?.J) { st = stages[en.st]; J.length = 0; en.J.forEach((j, i) => J.push({ ch: chars[j.ch], wi: j.ar, team: i / en.eq | 0, stocks: en.vies, ai: j.bot ? { lv: 1 } : null, nom: i === en.moi ? 'Toi' : j.nom, hum: i === en.moi ? 1 : 0, ami: !j.bot && i !== en.moi })); }
-  else if (en) { st = stages[en.st]; J.length = 0; en.c.forEach(([k, a], i) => J.push({ ch: chars[k], wi: a, nom: i === net.i ? 'Toi' : 'Adversaire', hum: i === net.i ? 1 : 0 })); }
-  else if (cfg.mode === 'duel') J.push(bot(cfg.ch[1] < 0 ? rand([me]) : cfg.ch[1], cfg.lv, cfg.ch[1] < 0 ? {} : { wi: cfg.ar[1] }));
-  else if (cfg.mode === 'deux') J.push({ ch: chars[cfg.ch[1]], wi: cfg.ar[1], hum: 1, nom: 'J2' });
+  if (en?.J) { st = stages[en.st]; J.length = 0; en.J.forEach((j, i) => J.push({ ch: chars[j.ch], team: i / en.eq | 0, stocks: en.vies, ai: j.bot ? { lv: en.lv } : null, nom: i === en.moi ? 'Toi' : j.nom, hum: i === en.moi ? 1 : 0, ami: !j.bot && i !== en.moi })); }
+  else if (en) { st = stages[en.st]; J.length = 0; en.c.forEach((k, i) => J.push({ ch: chars[k], nom: i === net.i ? 'Toi' : 'Adversaire', hum: i === net.i ? 1 : 0 })); }
+  else if (cfg.mode === 'duel') J.push(bot(cfg.ch[1] < 0 ? rand([me]) : cfg.ch[1], cfg.lv));
+  else if (cfg.mode === 'deux') J.push({ ch: chars[cfg.ch[1]], hum: 1, nom: 'J2' });
   else if (cfg.mode === 'train') J.push({ ch: chars[cfg.ch[1] < 0 ? rand([me]) : cfg.ch[1]], nom: 'Mannequin' });
+  else if (cfg.mode === 'equipe') { const n = cfg.eq, u = [me]; J[0].team = 0; for (let i = 1; i < n * 2; i++) { const k = rand(u); u.push(k); J.push(bot(k, cfg.lv, { team: i / n | 0, nom: i < n ? 'Allié' : 'Ordi' })); } }
   else if (cfg.mode === 'melee') { const u = [me]; for (let i = 0; i < 3; i++) { const k = rand(u); u.push(k); J.push(bot(k, cfg.lv)); } }
   else {
-    const n = serie.n, lv = clamp(cfg.lv - 1 + (n > 1 ? 1 : 0) + (n > 3 && cfg.lv ? 1 : 0), 0, 2); st = stages[(n + (serie.dep ??= R() * stages.length | 0)) % stages.length];
+    const n = serie.n, lv = clamp(cfg.lv - 1 + (n > 1 ? 1 : 0) + (n > 3 && cfg.lv ? 1 : 0), 0, 4); st = stages[(n + (serie.dep ??= R() * stages.length | 0)) % stages.length];
     J.push(bot(serie.foes[n], lv, { stocks: n === 4 ? 2 : 3, team: 1 })); if (n === 4) J.push(bot(serie.foes[0], lv, { stocks: 2, team: 1 }));
   }
-  G.arene = st.id; w = G.world(st, J, en?.J ? { rs: en.rs, limit: en.limite * 60, eq: en.eq } : en ? { rs: en.rs } : cfg.mode === 'train' ? { train: 1 } : {}); G.scenery(st);
+  G.arene = st.id; w = G.world(st, J, en?.J ? { rs: en.rs, limit: en.limite * 60, eq: en.eq } : en ? { rs: en.rs } : cfg.mode === 'train' ? { train: 1 } : cfg.mode === 'equipe' ? { eq: cfg.eq } : {}); G.scenery(st);
   w.F.forEach((f, i) => { f.dup = w.F.slice(0, i).some(o => o.ch === f.ch); });
   annonce = null; fx = []; intro = en?.J ? 0 : cfg.mode === 'train' ? 1 : 150; paused = ended = slow = 0; shake = flash = 0; cam = { x: 0, y: -150, z: vw / 1700 }; G.resetPad(); show('fight'); cap = caps[w.F.length] ||= app.classList.contains('touch') && w.F.length > 2 ? w.F.length > 4 ? 1.25 : 1.5 : 2; lent = 0; size();
   $('hud').className = J.length > 4 ? 'four six' : J.length > 2 ? 'four' : ''; $('coach').textContent = '';
   $('hud').innerHTML = w.F.map((f, i) => `<div class="pl" style="--c:${teint(f)}"><strong></strong><span></span><u></u></div>`).join('');
   const gb = document.createElement('div'); gb.className = 'geant'; gb.innerHTML = '<span></span><u></u>'; const el = [...$('hud').children]; el[(el.length >> 1) - 1].after(gb); hud.g = gb; hud.s = '';
   w.F.forEach((f, i) => { f.el = el[i]; f.el.prepend(faceTag(chars.indexOf(f.ch))); f.seen = ''; });
-  if (w.train) { tipT = 0; $('tip').textContent = ''; } else if (en?.moi < 0) $('tip').textContent = ''; else { $('tip').textContent = app.classList.contains('touch') ? 'Casse le sol avec tes Spé pour réveiller le géant de l’arène' : cfg.mode === 'deux' ? 'J1 : ZQSD (WASD) + F, G, H, R, T · J2 : flèches + K, L, M, O, P' : 'Flèches ou ZQSD · Attaque J · Spé K · Esquive L · Ultime I · Arme U. Casse le sol pour réveiller le géant !'; tipT = 330; }
+  if (w.train) { tipT = 0; $('tip').textContent = ''; } else if (en?.moi < 0) $('tip').textContent = ''; else { $('tip').textContent = app.classList.contains('touch') ? R() < .5 ? 'Joystick vers le haut pour sauter' : 'Garde Attaque appuyé pour charger un gros coup' : cfg.mode === 'deux' ? 'J1 : ZQSD (WASD) + F, G, H, R · J2 : flèches + K, L, M, O' : 'Flèches ou ZQSD · Attaque J · Attraper K · Esquive L · Ultime I. Garde Attaque appuyé pour charger un gros coup.'; tipT = 330; }
 }
 const offY = () => (vh > vw ? ins.t * .5 : 0) * dpr;
 // Écriture d'un combo sous forme de touches
-const TOUCHES = { n1: 'Attaque', n2: 'Attaque', n3: 'Attaque', sL: '→ Attaque', sL2: '→ Attaque', dL: '↓ Attaque', nA: 'Attaque', sA: '→ Attaque', dA: '↓ Attaque', nH: 'Spé', dH: 'Spé', rec: 'Spé', gp: '↓ Spé', dash: '→ Esquive + Attaque' };
-const AIR = ['nA', 'sA', 'dA', 'rec', 'gp'], notes = (seq, n = 0) => `<span class="seq">${seq.map((k, i) => `${AIR.includes(k) && !AIR.includes(seq[i - 1]) ? `<kbd class="${i < n ? 'ok' : ''}">Saut</kbd>` : ''}<kbd class="${i < n ? 'ok' : ''}">${TOUCHES[k]}</kbd>`).join('')}</span>`;
+const FL = { r: 'M3 12h17M13 5l7 7-7 7', u: 'M12 21V4M5 11l7-7 7 7', d: 'M12 3v17M5 13l7 7 7-7' }, fleche = d => `<svg viewBox="0 0 24 24" aria-label="${{ r: 'avant', u: 'haut', d: 'bas' }[d]}"><path d="${FL[d]}"/></svg>`;
+const TOUCHES = { dash: ['Esquive', 'Attaque'], rec: [fleche('u') + 'Attaque'], td: ['Attraper', fleche('d')], tu: ['Attraper', fleche('u')], gp: [fleche('d') + 'Attaque'], dH: ['Attaque'], nH: ['Attaque'] };
+const AIR = ['nA', 'nA2', 'sA', 'dA', 'gp'], touches = k => TOUCHES[k] || [{ n: '', s: fleche('r'), d: fleche('d') }[k[0]] + 'Attaque'];
+const etapes = seq => seq.map((k, i) => (AIR.includes(k) && !AIR.includes(seq[i - 1]) && seq[i - 1] !== 'tu' ? ['Saut'] : []).concat(touches(k)));
+// Dans l'entraînement, une touche par coup (n = coups déjà réussis). Dans les listes, les répétitions sont regroupées : Attaque ×3.
+const notes = (seq, n) => { const G2 = []; if (n === undefined) for (const t of etapes(seq).flat()) { const g = G2.at(-1); if (g?.t === t) g.n++; else G2.push({ t, n: 1 }); }
+  return `<span class="seq">${n === undefined ? G2.map(g => `<kbd>${g.t}${g.n > 1 ? ` <b>×${g.n}</b>` : ''}</kbd>`).join('') : etapes(seq).map((T, i) => T.map(t => `<kbd class="${i < n ? 'ok' : ''}">${t}</kbd>`).join('')).join('')}</span>`; };
 function coach() {
   const f = w.F[0], L = f.k.combos; if (w.vu > 0) { w.vu--; if ($('coach').dataset.k !== 'ok') { $('coach').dataset.k = 'ok'; $('coach').innerHTML = '<b>Réussi !</b>'; } return; }
-  const c = L.find(c => !w.fait?.[c.nom]); if (!c) { if ($('coach').dataset.k !== 'fin' + f.wi) { $('coach').dataset.k = 'fin' + f.wi; $('coach').innerHTML = `<b>Combos de cette arme réussis</b>Change d’arme, ou lance ton ultime : ${f.ch.ult.nom}`; } return; }
+  const c = L.find(c => !w.fait?.[c.nom]); if (!c) { if ($('coach').dataset.k !== 'fin') { $('coach').dataset.k = 'fin'; $('coach').innerHTML = `<b>Les ${L.length} combos de ${f.ch.nom} sont réussis</b>Essaie maintenant son ultime : ${f.ch.ult.nom}`; } return; }
   let n = 0; if (w.F[1].stun > 0 || w.F[1].comboT > 0) for (let i = 1; i <= c.seq.length; i++) if (f.hist.slice(-i).join() === c.seq.slice(0, i).join()) n = i;
-  const k = c.nom + n; if ($('coach').dataset.k !== k) { $('coach').dataset.k = k; $('coach').innerHTML = `<b>Combo ${L.indexOf(c) + 1} sur 4 : ${c.nom}</b>${notes(c.seq, n)}`; }
+  const k = c.nom + n; if ($('coach').dataset.k !== k) { $('coach').dataset.k = k; $('coach').innerHTML = `<b>Combo ${L.indexOf(c) + 1} sur ${L.length} : ${c.nom}</b>${notes(c.seq, n)}`; }
 }
 const col = d => { const S = [[0, [255, 255, 255]], [45, [255, 224, 90]], [90, [255, 138, 40]], [140, [255, 58, 58]], [220, [150, 20, 60]]]; let i = 0; while (i < 3 && d > S[i + 1][0]) i++; const t = clamp((d - S[i][0]) / (S[i + 1][0] - S[i][0]), 0, 1); return `rgb(${S[i][1].map((v, k) => lerp(v, S[i + 1][1][k], t) | 0)})`; };
 function hud() {
@@ -125,7 +135,7 @@ function hud() {
   G.geantEveil = !!w.G; { const s = Math.max(0, Math.ceil((w.limit - w.t) / 60)), t = (w.G ? 'Réveil !' : G.geants[w.stage.id]) + (w.train ? '' : ` ${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`), g = w.G ? 1 : w.colere / 100; if (t + g !== hud.s) { hud.s = t + g; hud.g.firstChild.textContent = t; hud.g.style.setProperty('--g', g); hud.g.classList.toggle('eveil', !!w.G); } }
   for (const f of w.F) {
     const u = Math.round(f.ult); if (u !== f.vu) { f.vu = u; f.el.style.setProperty('--u', u / 100); f.el.classList.toggle('plein', u >= 100); if (f === moi()) { const b = $('btns').querySelector('[data-b=ult]'); b.style.setProperty('--u', u / 100); b.classList.toggle('plein', u >= 100); if (u >= 100 && !w.train) G.sfx('pret'); } }
-    const k = Math.round(f.dmg) + '|' + f.stocks + '|' + f.wi; if (k === f.seen) continue;
+    const k = Math.round(f.dmg) + '|' + f.stocks; if (k === f.seen) continue;
     const up = +f.seen.split('|')[0] < f.dmg; f.seen = k; const s = f.el.querySelector('strong'); s.textContent = f.stocks > 0 ? Math.round(f.dmg) + '\u00a0%' : 'K.O.'; s.style.color = col(f.dmg);
     f.el.querySelector('span').innerHTML = `${ech(f.nom)}${w.train ? '' : [0, 1, 2].map(i => `<i class="${i < f.stocks ? '' : 'off'}"></i>`).join('')}`; f.el.classList.toggle('out', f.stocks <= 0);
     if (up) { f.el.classList.remove('hurt'); void f.el.offsetWidth; f.el.classList.add('hurt'); }
@@ -149,8 +159,6 @@ function events() {
     } else if (e.k === 'nom') { fx = fx.filter(q => q.k !== 'txt' || q.by !== e.by); add({ k: 'txt', by: e.by, s: e.c.nom + ' !', life: 75, c: '#fff', nom: 1 }); add({ k: 'ring', x: e.f.x, y: e.f.y - 44, r: 150, c: e.by.ch.fx, life: 18 }); G.sfx('nom'); if (w.train && e.by.hum) { w.fait = { ...w.fait, [e.c.nom]: 1 }; w.vu = 90; } }
     else if (e.k === 'casse') { G.sfx('casse'); shake = Math.max(shake, 15); add({ k: 'bloc', s: e.s, x0: e.x, dx: (R() - .5) * 2, a: (R() - .5) * .03, life: 58 }); puffs(e.x, e.y, 12, '#fff', 2); for (let i = 0; i < 12; i++) add({ k: 'spark', x: e.x + (R() - .5) * e.l, y: e.y, vx: (R() - .5) * 14, vy: -6 - R() * 12, c: '#fff1d6', r: 8, life: 22 }); }
     else if (e.k === 'fissure') { G.sfx('fissure'); puffs(e.x, e.y, 4, '#fff1d6'); }
-    else if (e.k === 'arme') { G.sfx('arme'); fx = fx.filter(q => q.k !== 'bulle' || q.f !== e.f); add({ k: 'bulle', f: e.f, life: 46 }); }
-    else if (e.k === 'relais') { const o = fx.find(q => q.k === 'txt' && q.by === e.f); if (!o) add({ k: 'txt', by: e.f, s: 'Relais !', life: 40 }); }
     else if (e.k === 'geant') { G.sfx('geant'); shake = 18; annonce = { t: 0, nom: G.geants[e.id], pour: e.f, c: teint(e.f) }; }
     else if (e.k === 'frappe') { shake = 22; G.sfx('boom'); puffs(e.x, 0, 16, '#fff', 2.6); add({ k: 'ring', x: e.x, y: -6, r: e.r * 2, sq: .3, c: '#fff', life: 18 }); }
     else if (e.k === 'ult') { G.sfx('ult'); flash = .8; shake = 8; }
@@ -161,6 +169,11 @@ function events() {
     else if (e.k === 'land') { e.f.land = 8; G.sfx('land'); puffs(e.f.x, e.f.y, e.hard ? 9 : 4, '#fff', e.hard ? 1.4 : .9); }
     else if (e.k === 'dodge') { G.sfx('dodge'); if (e.f.gr) puffs(e.f.x, e.f.y, 5, '#fff'); }
     else if (e.k === 'quake') { shake = 10; G.sfx('boom'); puffs(e.x, e.y, 14, '#fff', 2); add({ k: 'ring', x: e.x, y: e.y, r: 130, sq: .28, c: '#fff', life: 16 }); }
+    else if (e.k === 'impact') { shake = Math.max(shake, e.r > 120 ? 30 : 9); G.sfx(e.r > 120 ? 'ko' : 'boom'); puffs(e.x, e.y, 12, '#fff', e.r / 60); add({ k: 'ring', x: e.x, y: e.y, r: e.r * 1.5, sq: .28, c: '#fff', life: 18 }); }
+    else if (e.k === 'final') { shake = 30; flash = .9; G.sfx('ko'); add({ k: 'ring', x: e.x, y: e.y - 90, r: e.r * 1.4, c: e.f.ch.fx, life: 22 }); }
+    else if (e.k === 'prise') { G.sfx('prise'); shake = Math.max(shake, 4); add({ k: 'star', x: e.x, y: e.y, r: 46, c: '#fff', a: 0, life: 9 }); }
+    else if (e.k === 'jet') G.sfx('swing'); else if (e.k === 'libre') { G.sfx('dodge'); add({ k: 'txt', by: e.f, s: 'Libéré !', life: 40 }); }
+    else if (e.k === 'parade') { G.sfx('parade'); shake = Math.max(shake, 7); flash = Math.max(flash, .5); add({ k: 'star', x: e.x, y: e.y, r: 70, c: '#ffd23f', a: .3, life: 12 }); add({ k: 'ring', x: e.x, y: e.y, r: 110, c: '#fff', life: 16 }); add({ k: 'txt', by: e.f, s: 'Parade !', life: 45 }); }
     else if (e.k === 'mur') puffs(e.x, e.y, 5, '#fff'); else if (e.k === 'boom') boom(e.x, e.y, e.r); else if (e.k === 'geyser') { G.sfx('boom'); shake = 7; }
     else if (e.k === 'poof') puffs(e.x, e.y, 10, '#5b1f4b', 1.5);
     else if (e.k === 'ko') {
@@ -180,7 +193,6 @@ function drawFx(c) {
     else if (p.k === 'ball') for (const [q, cl] of [[1, '#ff5a2e'], [.74, '#ffb02e'], [.45, '#fff6c9']]) { c.fillStyle = cl; c.beginPath(); c.arc(p.x, p.y, p.r * q * Math.sin(Math.min(1, u * 1.6 + .25) * Math.PI), 0, 7); c.fill(); }
     else if (p.k === 'glint') { const f = p.f; c.strokeStyle = f.ch.fx; c.lineWidth = 5; c.globalAlpha = 1 - u; c.beginPath(); c.arc(f.x, f.y - 46, 74 * (1 - u) + 14, 0, 7); c.stroke(); }
     else if (p.k === 'bloc') G.dalle(c, w.stage, p.s, p.x0, p.dx * p.t, p.t * p.t * .42, p.a * p.t);
-    else if (p.k === 'bulle') { const f = p.f, s = Math.max(1, .5 * dpr / cam.z), u2 = Math.min(1, p.t / 6); c.save(); c.globalAlpha = Math.min(1, (p.life - p.t) / 8); c.translate(f.x, f.y - 138 * f.ch.taille); c.scale(s * u2, s * u2); c.fillStyle = G.INK; c.beginPath(); c.arc(0, 0, 25, 0, 7); c.fill(); c.fillStyle = '#fff6e3'; c.beginPath(); c.arc(0, 0, 21, 0, 7); c.fill(); G.iconeArme(c, f.ch, f.k.type, .42); c.restore(); }
     else if (p.k === 'beam') { c.save(); c.translate(p.x, p.y); c.rotate(p.a); for (const [q, cl] of [[1, p.c], [.6, '#fff']]) { c.fillStyle = cl; const h = 120 * q * (1 - u) ** 1.5; c.beginPath(); c.moveTo(-60, -h * .5); c.quadraticCurveTo(500, -h * 1.7, 1500 * Math.min(1, u * 5), 0); c.quadraticCurveTo(500, h * 1.7, -60, h * .5); c.fill(); } c.restore(); }
     else if (p.k === 'txt') { const f = p.by, s = 1 + Math.max(0, .5 - p.t * .09); c.save(); c.globalAlpha = Math.min(1, (p.life - p.t) / 12); c.translate(f.x, f.y - 128); c.scale(s / Math.min(1, cam.z / dpr * 1.7), s / Math.min(1, cam.z / dpr * 1.7)); c.font = '400 26px "Bowlby One",Impact,sans-serif'; c.textAlign = 'center'; c.lineWidth = 8; c.lineJoin = 'round'; c.strokeStyle = G.INK; c.strokeText(p.s, 0, 0); c.fillStyle = '#ffd23f'; c.fillText(p.s, 0, 0); c.restore(); }
   }
@@ -217,7 +229,7 @@ function render() {
   c.fillStyle = 'rgba(28,20,48,.28)';
   for (const f of w.F) if (f.st !== 'ko') { const p = G.floorAt(w, f.x, f.y); if (p) { const y = G.solY(p, f.x), s = clamp(1 - (y - f.y) / 420, .2, 1); c.beginPath(); c.ellipse(f.x, y + 4, 30 * s * f.ch.taille, 6 * s, 0, 0, 7); c.fill(); } }
   for (const p of w.P) G.shot(c, p);
-  for (const f of w.F) f.loin = w.P.some(p => p.own === f && p.kind === 'disque');
+  for (const f of w.F) f.loin = w.P.some(p => p.own === f && (p.kind === 'cerf' || p.kind === 'disque' && p.r > 24));
   const O = [...w.F].sort((a, b) => (a.st === 'attack') - (b.st === 'attack'));
   for (const f of O) if (f.st !== 'ko') {
     // Tremblement de celui qui encaisse, le temps de l'arrêt sur impact
@@ -260,7 +272,11 @@ function preview() {
     const u = pvU, i = G.noInput(); u.n++; i.ult = u.n > 12 && u.n < 16 ? 1 : 0; G.step(u, [i, G.noInput()]); u.ev.length = 0; const k = Math.min(H / 640, W / 760); x.save(); G.ultTint(x, u, W, H); x.setTransform(k, 0, 0, k, W * .46, H * .86); G.platforms(x, u); G.ultBack(x, u); for (const f of u.F) if (f.st !== 'ko') G.fighter(x, f); G.ultFront(x, u); x.restore(); x.setTransform(1, 0, 0, 1, 0, 0); G.cutin(x, u, W, H, d);
     if (u.n > 40 && !u.U && !u.cine && ++u.fin2 > 40) pvU = null; else u.fin2 ||= 1; return;
   }
-  demo(pvf, ['n1', 'nS', 'n3', 'sS', 'sL', 'dS'], 70); x.save(); x.scale(1.2, 1.2); G.fighter(x, pvf); G.swoosh(x, pvf); x.restore(); x.setTransform(1, 0, 0, 1, 0, 0);
+  // Après la suite demandée, l'aperçu enchaîne les combos du combattant.
+  if (pvf.st === 'free' && !pvf.suite?.length && pvf.t >= 60) { pvf.n = ((pvf.n ?? -1) + 1) % pvf.k.combos.length; pvf.suite = [...pvf.k.combos[pvf.n].seq]; }
+  if (pvf.st === 'free' && pvf.suite?.length && pvf.t >= (pvf.wait || 0)) { let k = pvf.suite.shift(); if (k[0] === 't') k = 'gr'; pvf.a = pvf.k.m[k]; pvf.haut = AIR.includes(k) ? -46 : 0; pvf.st = 'attack'; pvf.t = 0; pvf.wait = pvf.suite.length ? 0 : 60; }
+  else if (pvf.st === 'free') pvf.t++; else if (++pvf.t > pvf.a.su + Math.min(pvf.a.ac, 24) + (pvf.suite?.length ? 3 : pvf.a.re)) { pvf.st = 'free'; pvf.t = 0; if (!pvf.suite?.length) pvf.haut = 0; }
+  pvf.y = lerp(pvf.y, pvf.haut || 0, .3); pvf.gr = pvf.y < -8 ? null : 1; if (pvf.st === 'free') pvf.a = null; x.save(); x.scale(1.2, 1.2); G.fighter(x, pvf); G.swoosh(x, pvf); x.restore(); x.setTransform(1, 0, 0, 1, 0, 0);
 }
 
 // --- Pause, aide, résultat
@@ -268,11 +284,12 @@ const sndBtns = () => `<button data-a="mus">Musique : ${cfg.snd.m ? 'oui' : 'non
 function pause() { if (!w || screen !== 'fight' || ended || app.classList.contains('modal')) return; if (net || grp && !grp.o.seul) { G.resetPad(); G.fighting = false; modal(`<h2>Partie en ligne</h2><p>Le combat continue pendant ce temps.</p><div class="acts"><button class="main" data-a="play">Reprendre</button><button data-a="help">Commandes</button>${sndBtns()}${grp?.S?.spect ? '<button data-a="mtableau">Retour au tableau</button>' : ''}<button data-a="netquit">Quitter ${grp && G.MODES[grp.L.mode].tours > 1 ? 'le tournoi' : 'la partie'}</button></div>`); return; } paused = 1; G.resetPad(); G.fighting = false; modal(`<h2>Pause</h2><div class="acts"><button class="main" data-a="play">Reprendre</button><button data-a="help">Commandes</button>${w.train ? '<button data-a="zero">Remettre les dégâts à zéro</button>' : ''}${grp ? '' : '<button data-a="again">Recommencer</button>'}${sndBtns()}${grp?.S?.spect ? '<button data-a="mtableau">Retour au tableau</button>' : ''}<button data-a="${grp ? 'netquit' : 'quit'}">${grp?.L?.T.length && G.MODES[grp.L.mode].tours > 1 ? 'Quitter le tournoi' : 'Quitter le combat'}</button></div>`); }
 function help() {
   const t = app.classList.contains('touch'), row = (a, b) => `<tr><th>${a}</th><td>${b}</td></tr>`, k = s => s.split(' ').map(q => `<kbd>${q}</kbd>`).join(' ');
-  modal(`<h2>Commandes</h2><table>${t ? row('Bouger, viser', 'Pouce gauche, n’importe où sur la zone') + row('Attaque', 'Coup rapide, à répéter pour enchaîner') + row('Spé', 'Attaque spéciale, à maintenir pour charger') + row('Saut', 'Jusqu’à trois sauts de suite') + row('Esquive', 'Invincible un court instant') + row('Ultime', 'Quand la jauge est pleine') + row('Arme', 'Passe à l’arme suivante, même en plein combo') :
-    row('Bouger', k('Z Q S D') + ' (WASD) ou flèches') + row('Sauter', k('Espace') + ' ou haut') + row('Attaque', k('J') + ' ou ' + k('X')) + row('Spé', k('K') + ' ou ' + k('C')) + row('Esquive', k('L') + ' ou ' + k('Maj')) + row('Ultime', k('I') + ' ou ' + k('B') + ', jauge pleine') + row('Arme', k('U') + ' ou ' + k('N')) + row('Pause', k('Échap')) + row('À deux, même clavier', 'J1 : ' + k('Z Q S D') + ' ' + k('F G H R T') + '<br>J2 : flèches ' + k('K L M O P') + ' ou pavé ' + k('1 2 3 0 4')) + row('Manette', 'A saut, X attaque, Y ou B spé, gâchettes droites esquive, LT ultime, LB arme')}</table>
-  <h3>Casse l’arène</h3><ul><li>Les Spé au sol, les piqués, les explosions et les corps qui s’écrasent fissurent les dalles. Une dalle cassée laisse un trou, puis repousse au bout de 10 secondes.</li><li>Chaque dalle cassée remplit la jauge du géant. Celui qui casse la dernière le réveille, et le géant n’attaque que ses adversaires.</li><li>Le marteau et la hache cassent plus vite.</li></ul>
-  ${chars[cfg.ch[0]].armes.map(a => `<h3>${chars[cfg.ch[0]].nom}, ${a.nom}</h3><table>${a.combos.map(c => row(c.nom, notes(c.seq))).join('')}</table>`).join('')}<h3>Bon à savoir</h3>
-  <ul><li>La direction change l’attaque : neutre, côté ou bas, au sol comme en l’air.</li><li>Change d’arme sur un coup réussi : la suite repart de zéro et le combo continue.</li><li>Quand un coup touche, enchaîne avec une autre direction, un saut, une esquive ou Spé.</li><li>Réussir un combo nommé ajoute des dégâts et remplit la jauge d’ultime.</li><li>Pendant une esquive au sol, Attaque fait une frappe glissée.</li><li>Pour revenir sur l’île : sauts, puis Spé vers le haut. On peut aussi rebondir sur les parois.</li><li>En l’air, Spé vers le bas fait un piqué.</li><li>Esquive sur place en l’air puis Spé : l’attaque du sol sort en plein vol.</li><li>Plus un combattant a de dégâts, plus il vole loin.</li></ul><div class="acts"><button class="main" data-a="close">Compris</button>${w && screen === 'fight' ? '' : sndBtns()}</div>`);
+  const ch = chars[cfg.ch[0]];
+  modal(`<h2>Commandes</h2><table>${t ? row('Bouger', 'Pouce gauche, n’importe où sur la zone') + row('Sauter', 'Pousse le joystick vers le haut, et encore pour ressauter') + row('Attaque', 'Répète pour enchaîner. La direction change le coup') + row('Coup chargé', 'Garde Attaque appuyé, puis relâche') + row('Attraper', 'Puis une direction pour projeter') + row('Esquive', 'Juste avant un coup, sans bouger : parade') + row('Ultime', 'Le bouton apparaît quand la jauge est pleine') :
+    row('Bouger', k('Z Q S D') + ' (WASD) ou flèches') + row('Sauter', k('Espace') + ' ou haut') + row('Attaque', k('J') + ' ou ' + k('X') + ', à répéter pour enchaîner') + row('Coup chargé', 'Garder Attaque appuyé') + row('Attraper', k('K') + ' ou ' + k('C') + ', puis une direction pour projeter') + row('Esquive', k('L') + ' ou ' + k('Maj') + '. Juste avant un coup, sans bouger : parade') + row('Ultime', k('I') + ' ou ' + k('B') + ', jauge pleine') + row('Pause', k('Échap')) + row('À deux, même clavier', 'J1 : ' + k('Z Q S D') + ' ' + k('F G H R') + '<br>J2 : flèches ' + k('K L M O') + ' ou pavé ' + k('1 2 3 0')) + row('Manette', 'A saut, X attaque, B ou LB attraper, gâchettes droites esquive, Y ou LT ultime')}</table>
+  <h3>Les combos de ${ch.nom}</h3><table>${ch.arme.combos.map(c => row(c.nom, notes(c.seq))).join('')}</table>
+  <h3>Bon à savoir</h3><ul><li>Au sol : Attaque, → Attaque et ↓ Attaque sont trois suites différentes. Tant que tes coups touchent, tu passes de l’une à l’autre.</li><li>↓ Attaque puis Attaque envoie l’adversaire en l’air. Saute et continue.</li><li>Réussir un combo nommé ajoute des dégâts et remplit la jauge d’ultime.</li><li>Une prise passe à travers la parade. Si on t’attrape, appuie vite sur n’importe quoi pour te libérer.</li><li>Pour revenir sur l’île : sauts, puis ↑ Attaque. On peut aussi rebondir sur les parois.</li><li>En l’air, garde ↓ Attaque appuyé pour piquer vers le sol.</li><li>Plus un combattant a de dégâts, plus il vole loin.</li></ul>
+  <h3>Casse l’arène</h3><ul><li>Les coups chargés, les piqués et les corps qui s’écrasent fissurent les dalles. Une dalle cassée repousse au bout de 10 secondes.</li><li>Celui qui casse la dernière dalle de la jauge réveille le géant, qui n’attaque que ses adversaires.</li></ul><div class="acts"><button class="main" data-a="close">Compris</button>${w && screen === 'fight' ? '' : sndBtns()}</div>`);
 }
 let podium = null;
 function result() {
@@ -282,7 +299,7 @@ function result() {
   if (serie) { if (won && serie.n < 4) { serie.n++; main = 'Combat suivant'; act = 'again'; h = `Combat ${serie.n} sur 5 gagné`; if (serie.n === 4) sub = '<p>Dernier combat : ils seront deux contre toi.</p>'; } else if (won) { h = 'Série terminée, bravo'; main = 'Nouvelle série'; act = 'serie'; } else main = 'Réessayer ce combat'; }
   if (net) { net.score[w.win]++; const s = net.score; sub += `<p>Score : ${s[net.i]} à ${s[1 - net.i]}</p>`; act = 'netok'; }
   modal(`<h2>${h}</h2><canvas id="pod"></canvas>${sub}<table><tr><th>Combattant</th><th>Éjections</th><th>Dégâts</th><th>Combo</th><th>Dalles</th></tr>${w.F.map(f => `<tr><td><b>${f.ch.nom}</b> (${f.nom})</td><td>${f.S.ko}</td><td>${Math.round(f.S.deg)}</td><td>${f.S.combo}</td><td>${f.S.blocs}</td></tr>`).join('')}</table><div class="acts"><button class="main" data-a="${act}">${main}</button><button data-a="${net ? 'netsel' : 'change'}">Changer de combattant</button><button data-a="${net ? 'netquit' : 'quit'}">${net ? 'Quitter la partie' : 'Accueil'}</button></div>`);
-  podium = mock(W.ch, { win: 1, wi: W.wi }); G.fighting = false;
+  podium = mock(W.ch, { win: 1 }); G.fighting = false;
 }
 $('card').onclick = e => {
   const a = e.target.closest('button')?.dataset.a; if (!a) return;
@@ -299,11 +316,14 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && !ne
 
 // --- Partie privée en ligne
 function codeLien() { const m = location.hash.match(/partie-([a-z0-9]{5})$/i); return m && G.lireCode(m[1]); }
+// Un seul champ pour les deux sortes de codes : 5 signes pour un duel, 6 pour un salon.
+function champCode() {
+  $('fcode').onsubmit = e => { e.preventDefault(); const c = G.lireCode($('code').value), s = G.lireCodeSalon($('code').value); if (c) rejoindre(c); else if (s) viser({ code: s }); else { $('code').focus(); $('fcode').firstChild.textContent = 'Un code a 5 ou 6 lettres et chiffres'; } };
+}
 function enLigne(err) {
-  if (G.dansClaude()) return modal(`<h2>Partie privée en ligne</h2><p>Le jeu en ligne se passe sur le site du jeu. Ouvre-le tous les deux, puis partagez un code.</p><div class="acts"><a class="main" href="${G.SITE}" target="_blank" rel="noopener">Ouvrir le site</a><button data-a="close">Retour</button></div><p class="adr">${G.SITE.slice(8)}</p>`);
-  modal(`<h2>Partie privée en ligne</h2>${err ? '<p class="err"></p>' : ''}<p>Chacun joue sur son appareil. L’un crée la partie, l’autre entre son code.</p><div class="acts"><button class="main" data-a="creer">Créer une partie</button></div><form id="fcode"><label for="code">Tu as un code ?</label><input id="code" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ABCDE"><button>Rejoindre</button></form><div class="acts"><button data-a="close">Retour</button></div>`);
-  if (err) $('card').querySelector('.err').textContent = err;
-  $('fcode').onsubmit = e => { e.preventDefault(); const c = G.lireCode($('code').value); if (c) rejoindre(c); else if (G.lireCodeSalon($('code').value)) viser({ code: G.lireCodeSalon($('code').value) }); else { $('code').focus(); $('fcode').firstChild.textContent = 'Le code a 5 lettres ou chiffres'; } };
+  if (G.dansClaude()) return modal(`<h2>En ligne</h2><p>Le jeu en ligne se passe sur le site du jeu. Ouvrez-le chacun sur votre appareil, puis partagez un code.</p><div class="acts"><a class="main" href="${G.SITE}" target="_blank" rel="noopener">Ouvrir le site</a><button data-a="close">Retour</button></div><p class="adr">${G.SITE.slice(8)}</p>`);
+  modal(`<h2>En ligne</h2>${err ? `<p class="err">${ech(err)}</p>` : ''}<form id="fcode"><label for="code">Un ami t’a donné un code ?</label><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ABCDE"><button class="amis">Rejoindre</button></form><h3>Jouer tout de suite avec d’autres joueurs</h3><div class="acts formats">${Object.keys(NOMM).map(m => `<button data-m="${m}">${NOMM[m]}</button>`).join('')}</div><div class="acts"><button data-a="close">Retour</button></div>`);
+  champCode(); $('card').querySelector('.formats').onclick = e => { const m = e.target.closest('button')?.dataset.m; if (m) viser({ mode: m }); };
 }
 const attente = (t, s, c = '') => modal(`<h2>${t}</h2>${c}<p>${s}</p><div class="acts">${c ? `<button class="main" data-a="lien">${navigator.share ? 'Envoyer le lien' : 'Copier le lien'}</button><button data-a="copier">Copier le code</button>` : ''}<button data-a="netquit">Annuler</button></div>`);
 // La partie en cours est notée dans l'onglet : si le téléphone recharge la page, on y revient tout seul.
@@ -330,21 +350,21 @@ function salleAttente(vide) {
 // Une ligne en haut de l'écran quand la connexion ou l'autre joueur manque.
 function etatLien() { const N = net || grp && { lien: grp.lien }, t = !N ? '' : !N.lien ? 'Connexion perdue, on se reconnecte…' : N.lui && !N.la ? 'L’autre joueur s’est absenté, on l’attend…' : ''; if ($('lien').textContent !== t) $('lien').textContent = t; }
 const entier = (v, max) => Number.isInteger(v) && v >= 0 && v < max;
-const envoiEtat = () => { const N = net; N.r.etat({ v: VERSION, sid: N.sid, avec: N.lui?.sid || null, ch: cfg.ch[0], ar: cfg.ar[0], ok: N.ok, m: N.m, n: N.n }); };
+const envoiEtat = () => { const N = net; N.r.etat({ v: VERSION, sid: N.sid, avec: N.lui?.sid || null, ch: cfg.ch[0], ok: N.ok, m: N.m, n: N.n }); };
 // Les touches partent tout de suite quand elles changent, sinon une image sur trois.
 function envoiJeu(force) { const N = net, g = N.s.envoi(), k = g.i.at(-1); if (!force && k === N.env && ++N.pas % 3) return; N.env = k; N.r.jeu({ p: N.m.rs, g }); }
 function jeuNet(e) { const N = net; if (!N.s || !e || e.p !== N.m.rs) return; N.s.recoit(e.g); if (N.s.stop) finNet('Les deux écrans ne montrent plus le même combat. Relancez une partie.'); }
 function recuNet(e) {
   const N = net; if (!e || e.v === undefined) return;
   if (e.v !== VERSION) return finNet('Vous n’avez pas la même version du jeu. Rechargez la page tous les deux.');
-  if (!entier(e.ch, 6) || !entier(e.ar, 3) || typeof e.sid !== 'string') return;
+  if (!entier(e.ch, chars.length) || typeof e.sid !== 'string') return;
   const debut = !N.lui, retour = !debut && N.lui.sid !== e.sid; N.lui = e;
   if (retour) { N.s = N.m = null; N.n = N.ok = 0; N.score = [0, 0]; w = null; podium = null; ended = paused = 0; $('tip').textContent = ''; big(''); }
   if (debut || retour) { G.sfx('go'); cfg.mode = 'net'; openSelect(); modal(retour ? '<h2>Il est de retour</h2><p>L’autre joueur a rouvert la page. Choisissez vos combattants pour un nouveau combat.</p><div class="acts"><button class="main" data-a="close">D’accord</button></div>' : ''); envoiEtat(); }
   etatLien(); if (e.avec !== N.sid) return;
   // L'hôte lance dès que les deux sont prêts, et l'invité suit avec les mêmes réglages.
-  if (N.hote && N.ok === N.n + 1 && e.ok === N.n + 1) lancerNet({ n: N.n + 1, rs: R() * 2147483647 | 0, st: cfg.stage, c: [[cfg.ch[0], cfg.ar[0]], [e.ch, e.ar]] });
-  else if (!N.hote && e.m && e.m.n === N.n + 1 && entier(e.m.st, stages.length) && Number.isInteger(e.m.rs) && Array.isArray(e.m.c) && e.m.c.length === 2 && e.m.c.every(c => Array.isArray(c) && entier(c[0], 6) && entier(c[1], 3))) lancerNet(e.m);
+  if (N.hote && N.ok === N.n + 1 && e.ok === N.n + 1) lancerNet({ n: N.n + 1, rs: R() * 2147483647 | 0, st: cfg.stage, c: [cfg.ch[0], e.ch] });
+  else if (!N.hote && e.m && e.m.n === N.n + 1 && entier(e.m.st, stages.length) && Number.isInteger(e.m.rs) && Array.isArray(e.m.c) && e.m.c.length === 2 && e.m.c.every(c => entier(c, chars.length))) lancerNet(e.m);
 }
 function lancerNet(m) { const N = net; N.m = m; N.n = m.n; N.attend = 0; N.env = -1; begin(m); N.s = G.duo(w, N.i); envoiEtat(); }
 function pret() { net.ok = net.n + 1; modal('<h2>Tu es prêt</h2><p>On attend l’autre joueur.</p><div class="acts"><button data-a="netsel">Modifier mon choix</button><button data-a="netquit">Quitter la partie</button></div>'); envoiEtat(); if (net.lui) recuNet(net.lui); }
@@ -358,27 +378,33 @@ function fermerNet() { if (!net) return; const N = net; clearInterval(N.T); net 
 function finNet(t) { fermerNet(); ended = paused = 1; G.fighting = false; big(''); $('tip').textContent = ''; modal('<h2>Partie terminée</h2><p></p><div class="acts"><button class="main" data-a="netmenu">Nouvelle partie en ligne</button><button data-a="quit">Accueil</button></div>'); $('card').querySelector('p').textContent = t; }
 function quitterNet() { app.classList.remove('spectateur'); fermerNet(); fermerGroupe(); modal(''); w = null; podium = null; if (cfg.mode === 'net' || cfg.mode === 'multi') cfg.mode = 'duel'; show('title'); }
 const copier = (t, b) => navigator.clipboard.writeText(t).then(() => 'Copié', () => 'Copie impossible').then(s => { b.textContent = s; });
-// --- Tournois et 3 contre 3 : le salon, le tableau et les combats à plusieurs (règles dans js/arene.js)
-const NOMM = { '1v1': 'Tournoi 1 contre 1', '2v2': 'Tournoi 2 contre 2', '3v3': '3 contre 3' }; let vise = { mode: '1v1' };
+// --- Tournois et combats en ligne : le salon, le tableau et les combats à plusieurs (règles dans js/arene.js)
+const NOMM = { '1c1': '1 vs 1', '2c2': '2 vs 2', '3v3': '3 vs 3', '1v1': 'Tournoi 1 vs 1', '2v2': 'Tournoi 2 vs 2' }; let vise = { mode: '1v1' };
 const ech = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt()};`);
-function choixMulti(mode, err) {
-  const T = mode !== '3v3', C = G.dansClaude();
-  modal(`<h2>${T ? 'Tournoi' : '3 contre 3'}</h2>${err ? `<p class="err">${ech(err)}</p>` : ''}${T ? '<div class="seg" id="format"></div>' : ''}<p>${{ '1v1': 'Huit combattants, trois tours, un seul champion.', '2v2': 'Quatre équipes de deux, deux tours.', '3v3': 'Deux équipes de trois dans la même arène.' }[mode]} ${C ? 'Ici, tu joues avec des bots. Pour jouer avec de vrais joueurs, va sur ' + G.SITE.slice(8) + '.' : 'Des bots prennent les places vides.'}</p><div class="acts">${C ? '' : '<button class="main" data-a="mpublic">Jouer en ligne</button><button class="amis" data-a="mamis">Créer un code pour mes amis</button>'}<button ${C ? 'class="main" ' : ''}data-a="mseul">Seul avec des bots</button><button data-a="close">Retour</button></div>${C ? '' : '<form id="fcode"><label for="code">Un ami t’a donné un code ?</label><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ABCDEF"><button>Rejoindre</button></form>'}`);
-  vise = { mode }; if (T) seg($('format'), ['1 contre 1', '2 contre 2'], +(mode === '2v2'), k => { cfg.format = ['1v1', '2v2'][k]; save(); choixMulti(cfg.format); });
-  if (!C) $('fcode').onsubmit = e => { e.preventDefault(); const c = G.lireCodeSalon($('code').value); if (c) viser({ code: c }); else if (G.lireCode($('code').value)) rejoindre(G.lireCode($('code').value)); else { $('code').focus(); $('fcode').firstChild.textContent = 'Le code a 6 lettres ou chiffres'; } };
+const DESC = { '1v1': 'Huit combattants, trois tours, un seul champion.', '2v2': 'Quatre équipes de deux, deux tours.', melee: 'Quatre combattants, chacun pour soi.' };
+const dessin = d => `<svg viewBox="0 0 24 24">${d}</svg>`, QUI = { bots: dessin('<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1M15 13v1"/>'), amis: dessin('<circle cx="8" cy="8" r="3.4"/><circle cx="17" cy="9" r="2.6"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M17 15c3 0 5 2 5 5"/>'), ligne: dessin('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>') };
+// Après le mode, une seule question : avec qui ? Le niveau choisi sert aussi aux bots qui complètent une partie entre amis.
+function avecQui(mode, err) {
+  const T = G.MODES[mode]?.tours > 1, M = mode === 'melee', C = G.dansClaude(), t = app.classList.contains('touch'), carte = (a, i, n, d) => `<button data-a="${a}">${QUI[i]}<span><b>${n}</b>${d}</span></button>`; vise = { mode };
+  modal(`<h2>${T ? 'Tournoi' : M ? 'Mêlée à 4' : NOMM[mode]}</h2>${err ? `<p class="err">${ech(err)}</p>` : ''}${T ? '<div class="seg" id="format"></div>' : ''}${DESC[mode] ? `<p class="desc">${DESC[mode]}</p>` : ''}
+  <div class="qui2">${carte('mbots', 'bots', M ? 'Lancer la mêlée' : 'Contre des bots', 'Tout de suite')}${M ? '' : C ? `<a href="${G.SITE}" target="_blank" rel="noopener">${QUI.amis}<span><b>Avec de vrais joueurs</b>Sur ${G.SITE.slice(8)}</span></a>` : carte('mamis', 'amis', 'Avec mes amis', 'Un code à leur envoyer') + carte('mpublic', 'ligne', 'Joueurs en ligne', 'Avec qui est là')}</div>
+  <h3>Niveau des bots</h3><div class="seg" id="niveau"></div>
+  <div class="acts">${mode === '1c1' ? `<button data-a="mserie">Série de 5 combats</button>${t ? '' : '<button data-a="mdeux">À deux sur ce clavier</button>'}` : ''}<button data-a="close">Retour</button></div>`);
+  const niv = () => seg($('niveau'), LV, cfg.lv, k => { cfg.lv = k; save(); niv(); }); niv();
+  if (T) seg($('format'), ['1 vs 1', '2 vs 2'], +(mode === '2v2'), k => { cfg.format = ['1v1', '2v2'][k]; save(); avecQui(cfg.format); });
 }
 // On choisit d'abord son combattant, puis on entre dans le salon.
 function viser(o) { fermerGroupe(); vise = o; modal(''); cfg.mode = 'multi'; openSelect(); }
 const gardeSalon = { lire() { try { const g = JSON.parse(sessionStorage.getItem('fracas.salon')); return g && Date.now() - g.t < 10 * 60e3 ? g.o : null; } catch { return null; } }, noter() { try { grp && !grp.o.seul && grp.L ? sessionStorage.setItem('fracas.salon', JSON.stringify({ o: grp.o, t: Date.now() })) : sessionStorage.removeItem('fracas.salon'); } catch {} } };
 function entrerMulti(v) {
   app.classList.remove('spectateur'); fermerNet(); fermerGroupe(); pvU = null; w = null; podium = null; ended = paused = 0;
-  const N = grp = { o: { ...v, jeton: v.jeton || G.jeton(), ch: v.jeton ? v.ch : cfg.ch[0], ar: v.jeton ? v.ar : cfg.ar[0] }, L: null, S: null, g: { moi: -1 }, lien: 1, decal: 0, attend: 0, mot: '', fin: 0 }; cfg.mode = 'multi';
+  const N = grp = { o: { ...v, jeton: v.jeton || G.jeton(), lv: cfg.lv, ch: v.jeton ? v.ch : cfg.ch[0] }, L: null, S: null, g: { moi: -1 }, lien: 1, decal: 0, attend: 0, mot: '', fin: 0 }; cfg.mode = 'multi';
   if (location.hash && !enfant) history.replaceState(null, '', location.pathname);
   modal(''); show('salon'); dessinerSalon(); const ici = f => (...a) => { if (grp === N) return f(...a); };
   N.r = G.multi(N.o, {
-    lien: ici(v => { N.lien = v ? 1 : 0; etatLien(); }), salon: ici(L => { N.L = L; N.o.mode = L.mode; N.fin = performance.now() + L.fin; if (L.phase === 'salle') N.mot = ''; gardeSalon.noter(); if (screen === 'salon') dessinerSalon(); }),
-    combat: ici(g => { N.g = g; N.decal = N.attend = 0; N.compte = N.go = 0; N.mot = ''; begin(g); app.classList.toggle('spectateur', g.moi < 0); return N.S = G.groupe(w, g.moi); }), gagnant: () => w.win,
-    erreur: ici(t => { const o = N.o; quitterNet(); if (o.code) { enLigne(); $('card').querySelector('h2').insertAdjacentHTML('afterend', `<p class="err">${ech(t)}</p>`); } else choixMulti(o.mode, t); }),
+    lien: ici(v => { N.lien = v ? 1 : 0; etatLien(); }), salon: ici(L => { N.L = L; N.o.mode = L.mode; N.fin = performance.now() + L.fin; if (L.phase === 'salle') { N.mot = ''; if (N.o.seul && L.chef) return N.r.dire('D', 0); } gardeSalon.noter(); if (screen === 'salon') dessinerSalon(); }),
+    combat: ici(g => { N.g = g; N.decal = N.attend = 0; N.compte = N.go = 0; N.mot = ''; begin(g); app.classList.toggle('spectateur', g.moi < 0); return N.S = G.groupe(w, g.moi, g.lv); }), gagnant: () => w.win,
+    erreur: ici(t => { const o = N.o; quitterNet(); if (o.code) enLigne(t); else avecQui(o.mode, t); }),
   });
   N.T = setInterval(ici(() => { gardeSalon.noter(); if (screen === 'salon') compteSalon(); else if (N.L && N.attend > 180 && !N.L.T.flat().some(m => m.id === N.r.id && m.joue)) retourSalon(); }), 250);
 }
@@ -386,7 +412,7 @@ function fermerGroupe() { if (!grp) return; const N = grp; clearInterval(N.T); g
 function retourSalon() { app.classList.remove('spectateur'); modal(''); w = null; podium = null; ended = paused = 0; big(''); $('tip').textContent = ''; show('salon'); dessinerSalon(); }
 const TOURS = ['Finale', 'Demi-finales', 'Quarts de finale'];
 function dessinerSalon() {
-  const N = grp, L = N.L, mode = L?.mode || N.o.mode, M = G.MODES[mode], S = $('salon'); S.querySelector('h2').textContent = NOMM[mode] || 'Salon'; S.dataset.mode = mode || ''; const cl = L?.code && !N.o.seul ? L.code : ''; $('scode').hidden = !cl; $('scode').lastChild.textContent = cl; $('scode').setAttribute('aria-label', 'Code ' + cl + ', copier');
+  const N = grp, L = N.L, mode = L?.mode || N.o.mode, M = G.MODES[mode], S = $('salon'); S.querySelector('h2').textContent = NOMM[mode] || 'Salon'; S.dataset.mode = mode || ''; S.classList.toggle('simple', M?.tours === 1); const cl = L?.code && !N.o.seul ? L.code : ''; $('scode').hidden = !cl; $('scode').lastChild.textContent = cl; $('scode').setAttribute('aria-label', 'Code ' + cl + ', copier');
   if (!L) { $('tableau').innerHTML = ''; $('sacts').innerHTML = ''; $('sinfo').textContent = 'Connexion…'; return; }
   const moiE = L.moi / M.eq | 0, salle = L.phase === 'salle', nT = M.tours;
   const place = i => { const p = L.P[i]; if (!p) return salle ? `<button class="libre" data-q="${i}">Place libre</button>` : '<div class="libre">?</div>'; return `<div class="qui${i === L.moi ? ' moi' : ''}${p.la ? '' : ' loin'}" data-ch="${p.ch}"><b>${i === L.moi ? 'Toi' : ech(p.nom)}</b>${p.bot ? '' : i === L.moi ? '' : p.la ? '<i>joueur</i>' : '<i>absent</i>'}</div>`; };
@@ -433,7 +459,7 @@ function finCombat() {
   const N = grp, g = N.g; G.fighting = false; if (g.moi >= 0) G.sfx(w.win === moi().team ? 'win' : 'land'); if (g.tours > 1) return retourSalon();
   const h = g.moi < 0 ? 'Combat terminé' : w.win === moi().team ? 'Victoire' : 'Perdu', W = w.F.filter(f => f.team === w.win).sort((a, b) => b.S.ko - a.S.ko)[0];
   modal(`<h2>${h}</h2><canvas id="pod"></canvas><table class="serre"><tr><th>Combattant</th><th>Éjections</th><th>Dégâts</th><th>Chutes</th></tr>${w.F.map(f => `<tr style="--c:${teint(f)}"><td><b>${f.ch.nom}</b> (${ech(f.nom)})</td><td>${f.S.ko}</td><td>${Math.round(f.S.deg)}</td><td>${f.S.chutes}</td></tr>`).join('')}</table><div class="acts"><button class="main" data-a="mencore">${N.L.code && !N.o.seul ? 'Retour au salon' : 'Rejouer'}</button><button data-a="mchoix">Changer de combattant</button><button data-a="netquit">Accueil</button></div>`);
-  podium = mock(W.ch, { win: 1, wi: W.wi });
+  podium = mock(W.ch, { win: 1 });
 }
 
 // --- Plein écran. L'iPhone ne le permet pas aux pages web : on y explique comment installer le jeu, ce qui revient au même.
@@ -452,7 +478,9 @@ const majPlein = () => { app.classList.toggle('installe', !!installe()); app.cla
 
 function partager(ancre, text, b) { const url = location.href.split('#')[0] + ancre; if (navigator.share) navigator.share({ title: 'brawFaFa', text, url }).catch(e => { if (e.name !== 'AbortError') copier(url, b); }); else copier(url, b); }
 const ACTNET = {
-  mtableau() { grp?.r.dire('V', 0); retourSalon(); }, mpublic: () => viser({ mode: vise.mode }), mamis: () => viser({ mode: vise.mode, cree: 1 }), mseul: () => viser({ mode: vise.mode, seul: 1 }),
+  mtableau() { grp?.r.dire('V', 0); retourSalon(); }, mpublic: () => viser({ mode: vise.mode }), mamis: () => vise.mode === '1c1' ? creer() : viser({ mode: vise.mode, cree: 1 }),
+  mbots() { const m = vise.mode; if (G.MODES[m]?.tours > 1) viser({ mode: m, seul: 1 }); else if (m === '1c1') jouer('duel'); else if (m === 'melee') jouer(m); else { cfg.eq = G.MODES[m].eq; jouer('equipe'); } },
+  mserie: () => jouer('serie'), mdeux: () => jouer('deux'),
   mencore() { const o = grp.o, L = grp.L; if (L.code && !o.seul) retourSalon(); else entrerMulti({ mode: L.mode, seul: o.seul }); }, mchoix() { const o = grp.o, L = grp.L; viser(L.code && !o.seul ? L.P.some((p, i) => p && !p.bot && i !== L.moi) ? { mode: L.mode, code: L.code } : { mode: L.mode, cree: 1 } : { mode: L.mode, seul: o.seul }); w = null; podium = null; },
   creer, netquit: quitterNet, netok: pret, netsel() { modal(''); w = null; podium = null; net.s = null; net.ok = net.n; envoiEtat(); openSelect(); }, netmenu() { quitterNet(); enLigne(); },
   copier() { copier(net.code, $('card').querySelector('[data-a=copier]')); },

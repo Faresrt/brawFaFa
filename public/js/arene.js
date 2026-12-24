@@ -1,9 +1,9 @@
-// Salons à plusieurs : tournois et 3 contre 3. Ce fichier sert deux fois : sur le serveur des parties (netlify/server),
+// Salons à plusieurs : tournois et combats simples, de 1 contre 1 à 3 contre 3. Ce fichier sert deux fois : sur le serveur des parties (netlify/server),
 // et dans la page quand on joue seul avec des bots. Il ne touche donc ni à l'écran ni au réseau, seulement à des « prises »
 // qui ont send(), close() et readyState, comme un WebSocket.
 //
 // Messages reçus, une lettre puis du JSON :
-//   J{v,m,c,cree,nom,ch,ar,j,id,a}  entrer : mode, code, créer un salon privé, combattant, arme, jeton, et combat en cours
+//   J{v,m,c,cree,lv,nom,ch,j,id,a}  entrer : mode, code, créer un salon privé, niveau de ses bots, combattant, jeton, et combat en cours
 //   Q n   changer de place        D  lancer (salon privé, par son chef)      N  recommencer (idem)
 //   I[id,f,touches]  touches      R[id,gagnant]  résultat     V id  regarder un combat     P t  heure     B  partir
 // Messages envoyés :
@@ -11,14 +11,15 @@
 //   A[id,k,f] un bot remplace le joueur k dès l'image f   P t,heure   X{t} refus
 globalThis.G ??= {};
 {
-const MODES = { '1v1': { places: 8, eq: 1, tours: 3, vies: 2, limite: 150 }, '2v2': { places: 8, eq: 2, tours: 2, vies: 2, limite: 180 }, '3v3': { places: 6, eq: 3, tours: 1, vies: 3, limite: 240 } };
+// Un seul combat : 1c1, 2c2 et 3v3. Tournois : 1v1 et 2v2.
+const MODES = { '1c1': { places: 2, eq: 1, tours: 1, vies: 3, limite: 180 }, '2c2': { places: 4, eq: 2, tours: 1, vies: 3, limite: 210 }, '1v1': { places: 8, eq: 1, tours: 3, vies: 2, limite: 150 }, '2v2': { places: 8, eq: 2, tours: 2, vies: 2, limite: 180 }, '3v3': { places: 6, eq: 3, tours: 1, vies: 3, limite: 240 } };
 // Ordre dans lequel les arrivants prennent place : d'abord loin les uns des autres dans le tableau, avec leur équipe au complet.
-const ORDRE = { '1v1': [0, 4, 2, 6, 1, 5, 3, 7], '2v2': [0, 1, 4, 5, 2, 3, 6, 7], '3v3': [0, 3, 1, 4, 2, 5] };
+const ORDRE = { '1c1': [0, 1], '2c2': [0, 2, 1, 3], '1v1': [0, 4, 2, 6, 1, 5, 3, 7], '2v2': [0, 1, 4, 5, 2, 3, 6, 7], '3v3': [0, 3, 1, 4, 2, 5] };
 G.MODES = MODES;
 // À augmenter dès que les règles du combat ou les arènes changent : deux versions différentes ne peuvent pas jouer ensemble.
-const VERSION = G.VERSION = 3;
+const VERSION = G.VERSION = 4;
 const REGLES = { attente: 25e3, rallonge: 6e3, plein: 3e3, entre: 7e3, avant: 4e3, absent: 5e3, seul: 45e3, oubli: 60e3, salons: 200, taille: 8192, parSeconde: 120 };
-const ARENES = 9; // autant que G.stages (js/fighters.js)
+const ARENES = 9, PERSOS = 18; // autant que G.stages et G.chars (js/fighters.js)
 const LETTRES = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 G.creerArenes = (regles = {}, H = {}) => {
@@ -28,13 +29,13 @@ G.creerArenes = (regles = {}, H = {}) => {
   const la = p => p && !p.bot && p.s?.readyState === 1, vivant = S => salons.has(S);
 
   // --- Le salon
-  function creer(mode, prive) {
+  function creer(mode, prive, lv) {
     let code = null; if (prive) do code = Array.from({ length: 6 }, () => LETTRES[tire(LETTRES.length)]).join(''); while ([...salons].some(s => s.code === code));
-    const S = { mode, M: MODES[mode], code, phase: 'salle', P: Array(MODES[mode].places).fill(null), chef: null, fin: 0, tour: 0, T: [], champ: -1, n: 0, id: 0, v: null }; salons.add(S); return S;
+    const S = { mode, lv, M: MODES[mode], code, phase: 'salle', P: Array(MODES[mode].places).fill(null), chef: null, fin: 0, tour: 0, T: [], champ: -1, n: 0, id: 0, v: null }; salons.add(S); return S;
   }
   const cote = (S, i) => i / S.M.eq | 0;
   const etat = S => ({ code: S.code, mode: S.mode, phase: S.phase, fin: S.fin ? Math.max(0, S.fin - heure()) : 0, tour: S.tour, champ: S.champ,
-    P: S.P.map(p => p && { nom: p.nom, ch: p.ch, ar: p.ar, bot: p.bot ? 1 : 0, la: p.bot || la(p) ? 1 : 0 }), T: S.T.map(t => t.map(m => ({ id: m.id, a: m.a, b: m.b, win: m.win, joue: m.joue }))) });
+    P: S.P.map(p => p && { nom: p.nom, ch: p.ch, bot: p.bot ? 1 : 0, la: p.bot || la(p) ? 1 : 0 }), T: S.T.map(t => t.map(m => ({ id: m.id, a: m.a, b: m.b, win: m.win, joue: m.joue }))) });
   function annoncer(S) { const e = etat(S); S.P.forEach((p, i) => { if (la(p)) dire(p.s, 'L' + JSON.stringify({ ...e, moi: i, chef: S.chef === p.j ? 1 : 0 })); }); }
   // Une seule échéance à la fois : le départ, le tour suivant…
   function echeance(S, ms, f) { S.fin = heure() + ms; const v = S.v = {}; plus(() => { if (vivant(S) && S.v === v) { S.v = null; S.fin = 0; f(); } }, ms); }
@@ -43,7 +44,7 @@ G.creerArenes = (regles = {}, H = {}) => {
   function lancer(S) {
     if (S.phase !== 'salle' || !S.P.some(la)) return;
     const pris = new Set(S.P.filter(Boolean).map(p => p.ch)); let k = tire(8);
-    S.P = S.P.map(p => { if (p) return p; let ch = tire(6); for (let q = 0; q < 6 && pris.has(ch); q++) ch = (ch + 1) % 6; pris.add(ch); return { bot: 1, nom: NOMS[k++ % 8], ch, ar: tire(3) }; });
+    S.P = S.P.map(p => { if (p) return p; let ch = tire(PERSOS); for (let q = 0; q < PERSOS && pris.has(ch); q++) ch = (ch + 1) % PERSOS; pris.add(ch); return { bot: 1, nom: NOMS[k++ % 8], ch }; });
     S.phase = 'jeu'; S.tour = 0; S.champ = -1; const n = S.M.places / S.M.eq; S.T = [Array.from({ length: n / 2 }, (_, i) => combat(S, i * 2, i * 2 + 1))]; jouer(S);
   }
   const combat = (S, a, b) => ({ id: ++S.id, a, b, win: -1, joue: 0, L: null, V: new Map(), dit: new Map() });
@@ -59,7 +60,7 @@ G.creerArenes = (regles = {}, H = {}) => {
     }
     annoncer(S); surveiller(S); verifier(S);
   }
-  const presenter = (S, m, s, moi) => dire(s, 'G' + JSON.stringify({ id: m.id, rs: m.rs, st: m.st, t0: m.t0, moi, eq: S.M.eq, vies: S.M.vies, limite: S.M.limite, tour: S.tour, tours: S.M.tours, J: m.L.map(l => { const p = S.P[l.i]; return { nom: p.nom, ch: p.ch, ar: p.ar, bot: l.bot === 0 ? 1 : 0 }; }) }));
+  const presenter = (S, m, s, moi) => dire(s, 'G' + JSON.stringify({ id: m.id, rs: m.rs, st: m.st, t0: m.t0, moi, eq: S.M.eq, lv: S.lv, vies: S.M.vies, limite: S.M.limite, tour: S.tour, tours: S.M.tours, J: m.L.map(l => { const p = S.P[l.i]; return { nom: p.nom, ch: p.ch, bot: l.bot === 0 ? 1 : 0 }; }) }));
   // Rattrapage : tout ce que ce joueur n'a pas encore reçu.
   function rattraper(m, s, a = [], moi = -1) {
     m.L.forEach((l, k) => { for (let f = Math.max(0, a[k] | 0); f < l.D.length; f += 1200) dire(s, 'I' + JSON.stringify([m.id, k, f, l.D.slice(f, f + 1200)])); if (l.bot > 0) dire(s, 'A' + JSON.stringify([m.id, k, l.bot])); });
@@ -116,12 +117,12 @@ G.creerArenes = (regles = {}, H = {}) => {
   const entier = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
   function entrer(s, d) {
     const non = t => { dire(s, 'X' + JSON.stringify({ t })); s.close(1008, t); };
-    if (!d || d.v !== VERSION || !entier(d.ch, 6) || !entier(d.ar, 3) || !/^[a-z0-9]{8,40}$/i.test(d.j) || !(d.c ? /^[A-Z0-9]{6}$/.test(d.c) : MODES[d.m])) return non('salut');
+    if (!d || d.v !== VERSION || !entier(d.ch, PERSOS) || !/^[a-z0-9]{8,40}$/i.test(d.j) || !(d.c ? /^[A-Z0-9]{6}$/.test(d.c) : MODES[d.m])) return non('salut');
     // Déjà dans un salon : on reprend sa place, même si la page a été rechargée.
     let S = jetons.get(d.j), i = S ? S.P.findIndex(p => p?.j === d.j) : -1;
     if (S && vivant(S) && i >= 0) {
       const p = S.P[i], v = p.s; p.s = s; if (v && v !== s) try { v.close(4001, 'reprise'); } catch { /* déjà fermé */ }
-      if (S.phase === 'salle') { p.ch = d.ch; p.ar = d.ar; }
+      if (S.phase === 'salle') p.ch = d.ch;
       annoncer(S); const m = S.phase === 'jeu' && S.T[S.tour].find(m => m.joue && m.win < 0 && m.Q.includes(i));
       if (m) { const k = m.Q.indexOf(i), a = d.id === m.id && Array.isArray(d.a) ? d.a : null; if (m.L[k].bot < 0) m.L[k].vu = heure(); if (!a) presenter(S, m, s, m.L[k].bot === 0 ? -1 : k); if (m.L[k].bot >= 0) m.V.set(s, 1); rattraper(m, s, a || [], k); }
       return { S, j: d.j };
@@ -129,10 +130,10 @@ G.creerArenes = (regles = {}, H = {}) => {
     if (d.rep) return non('fini');
     if (d.c) { S = [...salons].find(S => S.code === d.c); if (!S) return non('inconnu'); if (S.phase === 'fin') rouvrir(S); if (S.phase !== 'salle') return non('commence'); }
     else S = !d.cree && [...salons].find(S => !S.code && S.mode === d.m && S.phase === 'salle' && S.P.includes(null));
-    if (!S) { if (salons.size >= R.salons) return non('stop'); S = creer(d.m, !!d.cree); }
+    if (!S) { if (salons.size >= R.salons) return non('stop'); S = creer(d.m, !!d.cree, d.cree && entier(d.lv, 5) ? d.lv : 1); }
     i = ORDRE[S.mode].find(i => !S.P[i]); if (i === undefined) return non('plein');
     const nom = String(d.nom || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 12) || 'Joueur ' + (++S.n);
-    S.P[i] = { j: d.j, nom, ch: d.ch, ar: d.ar, s }; S.chef ||= d.j; jetons.set(d.j, S); depart(S); annoncer(S); return { S, j: d.j };
+    S.P[i] = { j: d.j, nom, ch: d.ch, s }; S.chef ||= d.j; jetons.set(d.j, S); depart(S); annoncer(S); return { S, j: d.j };
   }
 
   function brancher(s) {

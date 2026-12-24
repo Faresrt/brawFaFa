@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>brawFaFa, combat de plateformes</title>
-<meta name="claude:search" content="brawFaFa est un jeu de combat de plateformes en 2D dans le style de Brawlhalla et Smash Bros. On choisit parmi six combattants originaux, chacun avec trois armes interchangeables en plein combat et une attaque ultime. On casse le sol de l'arène pour réveiller le géant qui y vit et éjecter ses adversaires. Solo contre l'ordinateur, mêlée à quatre, 3 contre 3, tournois en ligne à 1 contre 1 ou 2 contre 2 avec des bots pour les places vides, série de combats, deux joueurs sur le même clavier, partie privée en ligne avec un code et entraînement. Clavier, manette ou tactile en paysage.">
+<meta name="claude:search" content="brawFaFa est un jeu de combat de plateformes en 2D dans le style de Brawlhalla et Smash Bros. On choisit parmi dix-huit combattants originaux, chacun avec son arme, ses combos, ses prises et une attaque ultime. On casse le sol de l'arène pour réveiller le géant qui y vit et éjecter ses adversaires. 1 contre 1, 2 contre 2, 3 contre 3, mêlée à quatre et tournois, contre des bots de cinq niveaux, entre amis avec un code ou en ligne. Clavier, manette ou tactile en paysage.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -32,12 +32,10 @@
   <div id="pad" aria-label="Commandes tactiles">
     <div id="stick"><i></i></div>
     <div id="btns">
-      <b data-b="jump"><svg viewBox="0 0 24 24"><path d="M12 20V5M5 11l7-7 7 7"/></svg>Saut</b>
-      <b data-b="heavy"><svg viewBox="0 0 24 24"><path d="M12 2l3 7 7 .6-5.4 4.7L18.3 22 12 17.8 5.7 22l1.7-7.7L2 9.6 9 9z"/></svg>Spé</b>
-      <b data-b="swap"><svg viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg>Arme</b>
-      <b data-b="light"><svg viewBox="0 0 24 24"><path d="M4 20L19 5M14 4h6v6M5 14l5 5"/></svg>Attaque</b>
       <b data-b="ult"><svg viewBox="0 0 24 24"><path d="M13 2L5 14h6l-1 8 9-13h-7z"/></svg>Ultime</b>
+      <b data-b="grab"><svg viewBox="0 0 24 24"><path d="M7 12V6a2 2 0 0 1 4 0V4a2 2 0 0 1 4 0v2a2 2 0 0 1 4 0v8a7 7 0 0 1-7 7c-4 0-6-3-9-7 1-2 3-1 4 0"/></svg>Attraper</b>
       <b data-b="dodge"><svg viewBox="0 0 24 24"><path d="M4 7h9M2 12h9M4 17h9M14 5l7 7-7 7"/></svg>Esquive</b>
+      <b data-b="light"><svg viewBox="0 0 24 24"><path d="M4 20L19 5M14 4h6v6M5 14l5 5"/></svg>Attaque</b>
     </div>
   </div>
 
@@ -46,14 +44,13 @@
       <h1>brawFaFa</h1>
       <p>Casse l’arène, réveille son géant, éjecte tout le monde.</p>
       <nav>
-        <button data-mode="tournoi" class="main">Tournoi en ligne</button>
-        <button data-mode="3v3" class="main net">3 contre 3</button>
-        <button data-mode="duel" class="moyen">Duel contre l’ordi</button>
-        <button data-mode="net" class="moyen">Duel avec un code</button>
-        <button data-mode="melee">Mêlée à quatre</button>
-        <button data-mode="serie">Série</button>
-        <button data-mode="deux">À deux</button>
-        <button data-mode="train">Entraînement</button>
+        <button data-mode="1c1" class="main">1 vs 1</button>
+        <button data-mode="2c2" class="main">2 vs 2</button>
+        <button data-mode="3v3" class="main">3 vs 3</button>
+        <button data-mode="tournoi" class="moyen or">Tournoi</button>
+        <button data-mode="net" class="moyen net">En ligne</button>
+        <button data-mode="melee">Mêlée</button>
+        <button data-mode="train">S’entraîner</button>
         <button data-help>Commandes</button>
         <button data-full>Plein écran</button>
       </nav>
@@ -63,10 +60,9 @@
   <section id="select" class="screen" data-step="1">
     <header><button id="back" class="ico" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2></h2><button data-full class="ico" aria-label="Plein écran"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></header>
     <div id="slots" class="seg"></div>
-    <div id="level" class="seg"></div>
     <button id="go" class="main"></button>
     <div id="who">
-      <div class="stagebox"><canvas id="pv"></canvas><div id="pvname"></div><div id="armes"></div></div>
+      <div class="stagebox"><canvas id="pv"></canvas><div id="pvname"></div></div>
       <div class="col"><div id="roster"></div><div id="info"></div></div>
     </div>
     <div id="arenas"></div>

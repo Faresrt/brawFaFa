@@ -15,6 +15,7 @@ function noise(f0, f1, t, v, type = 'lowpass', to = out, at = ac.currentTime) { 
 const F = {
   hit: v => { const k = Math.min(1, v / 26); noise(2600 - k * 1200, 200, .09 + k * .16, .5 + k * .5); tone(190 - k * 70, 45, .12 + k * .2, .5 + k * .4, 'triangle'); if (k > .7) tone(900, 120, .16, .16, 'sawtooth'); },
   swing: () => noise(900, 2600, .1, .16, 'bandpass'), sig: () => { noise(400, 3000, .2, .26, 'bandpass'); tone(140, 420, .18, .12, 'sawtooth'); },
+  prise: () => { noise(1800, 300, .09, .5); tone(240, 90, .12, .4, 'triangle'); }, parade: () => { tone(1250, 1900, .22, .3, 'triangle'); tone(1880, 1880, .3, .16, 'sine'); noise(6000, 3000, .08, .4, 'highpass'); },
   jump: () => tone(260, 520, .1, .12, 'triangle'), land: () => noise(500, 90, .09, .25), dodge: () => noise(3000, 700, .13, .2, 'bandpass'),
   boom: () => { noise(1600, 60, .5, 1); tone(110, 30, .45, .8, 'sine'); }, ko: () => { noise(4000, 60, .8, 1); tone(500, 40, .7, .4, 'sawtooth'); tone(90, 28, .8, .8, 'sine'); },
   ult: () => { noise(200, 5000, .55, .5, 'bandpass'); tone(110, 880, .55, .3, 'sawtooth'); tone(55, 55, .9, .7, 'sine'); }, zap: () => { noise(6000, 1500, .1, .4, 'highpass'); tone(1400, 160, .1, .2, 'sawtooth'); }, nom: () => [0, 7, 12].forEach((n, i) => tone(523 * 2 ** (n / 12), 523 * 2 ** (n / 12), .16, .18, 'square', out, ac.currentTime + i * .06)), pret: () => { tone(660, 1320, .25, .18, 'triangle'); },

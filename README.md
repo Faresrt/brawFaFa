@@ -6,12 +6,14 @@ Jeu de combat de plateformes dans le navigateur, inspiré du principe de Brawlha
 
 ## Ce qu'on y trouve
 
-- **Six combattants**, avec trois armes chacun, interchangeables en plein combat, et une attaque ultime.
+- **Dix-huit combattants**, chacun avec son arme, sa panoplie de coups, cinq combos nommés, un atout et une attaque ultime.
+- **Des enchaînements et des prises** : trois suites au sol, d'autres en l'air, des coups à charger, une parade et un attraper qui projette dans quatre directions.
 - **Neuf grandes arènes en relief**, avec buttes, terrasses, îlots et plateformes mobiles : dragon, baleine, titan, abysses, lanternes, orbite, cimes enneigées, far west et cité futuriste.
 - **Une musique synthétisée** qui s'accélère en combat, avec un ton par arène.
 - **Des arènes qui se cassent.** Chaque dalle cassée remplit une jauge. Le joueur qui la termine réveille le géant du décor, qui attaque ses adversaires.
-- **Des modes solo et à deux** : duel, série de cinq combats, mêlée à quatre, deux joueurs sur le même clavier, entraînement.
-- **Des tournois en ligne** à 1 contre 1 ou 2 contre 2, et un **3 contre 3**, ouverts à tous ou entre amis avec un code à six caractères. Des bots prennent les places vides, et on peut aussi y jouer seul contre eux.
+- **Un accueil simple** : on choisit 1 vs 1, 2 vs 2, 3 vs 3, mêlée ou tournoi, puis avec qui jouer, bots, amis ou joueurs en ligne.
+- **Cinq niveaux de bots** : facile, normal, difficile, extrême et hardcore. Aucun ne triche sur les dégâts ou la vitesse.
+- **Du jeu en ligne** en 1 vs 1, 2 vs 2, 3 vs 3 et en tournoi, avec tout le monde ou entre amis avec un code à six caractères. Des bots prennent les places vides, et on peut aussi y jouer seul contre eux.
 - **Des duels privés en ligne** : l'un crée la partie, l'autre entre son code à cinq caractères.
 
 ## Lancer le jeu
@@ -31,19 +33,21 @@ netlify dev
 
 Pour essayer la version Cloudflare : `npx wrangler dev`.
 
-`npm test` vérifie le serveur des duels, des tournois et du 3 contre 3, ainsi que les règles du combat. Quand les règles ou les arènes changent, augmente `VERSION` dans `public/js/arene.js`.
+`npm test` vérifie le serveur des duels, des tournois et du 3 contre 3, ainsi que les règles du combat. Quand les règles, les combattants ou les arènes changent, augmente `VERSION` dans `public/js/arene.js`.
 
 ## Commandes
 
 | Action | Clavier | Manette |
 | --- | --- | --- |
 | Bouger | ZQSD (WASD) ou flèches | Stick gauche |
-| Sauter | Espace | A |
+| Sauter | Espace ou haut | A |
 | Attaque | J ou X | X |
-| Spé | K ou C | Y ou B |
-| Esquive | L ou Maj | RB ou RT |
-| Ultime | I ou B | LT |
-| Changer d'arme | U ou N | LB |
+| Coup chargé | Garder Attaque appuyé | Garder X appuyé |
+| Attraper | K ou C | B ou LB |
+| Esquive, parade | L ou Maj | RB ou RT |
+| Ultime | I ou B | Y ou LT |
+
+Au doigt : le joystick bouge et saute, avec trois boutons, Attaque, Esquive et Attraper. Celui de l'ultime n'apparaît que quand la jauge est pleine.
 
 ## Comment marche le jeu en ligne
 
@@ -51,7 +55,7 @@ Les deux joueurs passent par un petit serveur (`netlify/server`, sur Netlify Ser
 
 Chaque appareil calcule le même combat et n'envoie que les touches de son joueur. Si une touche arrive en retard, le jeu revient quelques images en arrière et rejoue la suite, ce qui garde des commandes rapides malgré le délai.
 
-Dans un tournoi ou un 3 contre 3, un joueur absent plus de cinq secondes est remplacé par un bot, et il retrouve sa place au combat suivant. Les combats entre bots sont tirés au sort. Celui qui joue seul contre des bots n'a pas besoin du serveur : les mêmes règles tournent dans la page.
+Dans un tournoi ou un combat en équipes, un joueur absent plus de cinq secondes est remplacé par un bot, et il retrouve sa place au combat suivant. Les combats entre bots sont tirés au sort. Celui qui joue seul contre des bots n'a pas besoin du serveur : les mêmes règles tournent dans la page.
 
 ## Plein écran
 
@@ -63,7 +67,7 @@ Le bouton « Plein écran » agit sur ordinateur, Android et iPad. L'iPhone ne l
 | --- | --- |
 | `netlify/server/` | Serveur des parties en ligne, sur Netlify |
 | `cloudflare/`, `wrangler.jsonc` | Le même serveur et le site, prêts pour le plan gratuit de Cloudflare Workers |
-| `public/js/arene.js` | Salons, tournois et 3 contre 3, pour le serveur et pour la page |
+| `public/js/arene.js` | Salons, tournois et combats en équipes, pour le serveur et pour la page |
 | `public/js/fighters.js` | Combattants, armes, attaques, combos, arènes |
 | `public/js/engine.js` | Règles du combat, sans affichage |
 | `public/js/ai.js` | Adversaire contrôlé par l'ordinateur |

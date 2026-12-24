@@ -11,7 +11,7 @@ const banc = (regles = {}) => {
   const entre = (j, o = {}) => {
     const H = {}, s = { readyState: 1, recu: [], code: 0, send(m) { s.recu.push(m); }, close(c) { if (s.readyState !== 1) return; s.readyState = 3; s.code = c; H.close?.(); }, addEventListener(k, f) { H[k] = f; }, dit(l, v) { H.message({ data: l + (v === undefined ? '' : JSON.stringify(v)) }); } };
     s.tous = l => s.recu.filter(m => m[0] === l).map(m => JSON.parse(m.slice(1))); s.der = l => s.tous(l).at(-1);
-    A.brancher(s); s.dit('J', { v: globalThis.G.VERSION, m: '3v3', nom: j, ch: 1, ar: 0, j: 'jeton' + j.replace(/[^a-z]/gi, '') + 'x', ...o }); return s;
+    A.brancher(s); s.dit('J', { v: globalThis.G.VERSION, m: '3v3', nom: j, ch: 1, j: 'jeton' + j.replace(/[^a-z]/gi, '') + 'x', ...o }); return s;
   };
   return { A, avance, entre, combat(s) { return s.der('G'); }, jouer(s, n, f = 0) { s.dit('I', [s.der('G').id, f, Array(n).fill(264)]); } };
 };
@@ -58,8 +58,14 @@ test('départs, abus et ménage', () => {
   const z = b.entre('<b>Zed</b>'); assert.equal(z.der('L').P[0].nom, 'bZedb'); for (let i = 0; i < 130; i++) z.dit('P'); assert.equal(z.code, 1008);
 });
 
-test('le nombre d’arènes tirées au sort suit la liste du jeu, et une ancienne version est refusée', async () => {
+test('1 contre 1 et 2 contre 2 : un seul combat, et le créateur du salon choisit le niveau des bots', () => {
+  const b = banc(), x = b.entre('Ana', { m: '1c1' }), y = b.entre('Léo', { m: '1c1', lv: 4 }); b.avance(3100); const g = y.der('G'); assert.deepEqual([g.J.length, g.eq, g.tours, g.lv], [2, 1, 1, 1]); assert.equal(g.J.filter(j => j.bot).length, 0);
+  b.avance(5e3); x.dit('R', [g.id, 1]); y.dit('R', [g.id, 1]); assert.deepEqual([x.der('L').phase, x.der('L').champ], ['fin', 1]);
+  const z = b.entre('Zoé', { m: '2c2', cree: 1, lv: 4 }); z.dit('D'); assert.deepEqual([z.der('G').J.length, z.der('G').eq, z.der('G').lv], [4, 2, 4]); assert.equal(new Set(z.der('G').J.map(j => j.ch)).size, 4);
+});
+test('le nombre d’arènes et de combattants tirés au sort suit la liste du jeu, et une ancienne version est refusée', async () => {
   const lire = f => readFile(new URL('../public/js/' + f, import.meta.url), 'utf8'), [a, f] = [await lire('arene.js'), await lire('fighters.js')];
   assert.equal(+a.match(/ARENES = (\d+)/)[1], f.slice(f.indexOf('G.stages = [')).match(/{ id: '/g).length);
+  assert.equal(+a.match(/PERSOS = (\d+)/)[1], f.slice(f.indexOf('G.chars = ['), f.indexOf('G.stages = [')).match(/ P\(\{ id: '/g).length);
   const b = banc(), x = b.entre('Ana', { v: 1 }); assert.equal(x.der('X').t, 'salut');
 });
