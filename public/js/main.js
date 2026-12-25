@@ -34,7 +34,7 @@ function demo(f, list, gap = 80) {
 
 // --- Navigation
 const show = s => { screen = app.dataset.screen = s; G.fighting = s === 'fight'; if (s !== 'fight') G.geantEveil = 0; if (s !== 'fight') { $('big').textContent = ''; $('tip').textContent = ''; } };
-const modal = html => { app.classList.toggle('modal', !!html); $('card').innerHTML = html || ''; $('modal').scrollTop = 0; $('card').querySelector('button.main')?.focus({ preventScroll: true }); };
+const modal = html => { app.classList.toggle('modal', !!html); $('card').className = ''; $('card').innerHTML = html || ''; $('modal').scrollTop = 0; $('card').querySelector('button.main')?.focus({ preventScroll: true }); };
 addEventListener('click', e => { if (e.target.closest('button')) G.sfx('ui'); });
 addEventListener('pointerdown', () => { try { window.focus(); } catch {} });
 
@@ -58,7 +58,7 @@ stages.forEach((s, i) => { const b = document.createElement('button'), c = docum
 let thumbs = 0;
 function thumbNext() { if (thumbs < stages.length && screen === 'select' && step === 2) { G.thumb($('arenas').children[thumbs].firstChild, stages[thumbs]); thumbs++; requestAnimationFrame(thumbNext); } }
 function drawSelect() {
-  const serial = cfg.mode === 'serie', multi = cfg.mode === 'multi', last = step === 2 || serial || multi; $('select').dataset.step = step;
+  const serial = cfg.mode === 'serie', multi = cfg.mode === 'multi', last = step === 2 || serial || multi; $('select').dataset.step = step; G.arene = stages[cfg.stage].id;
   if (two() && cfg.ch[1] < 0) cfg.ch[1] = (cfg.ch[0] + 1) % chars.length;
   const i = cfg.ch[slot], ch = chars[i];
   $('go').textContent = net ? step === 2 || !net.hote ? 'Prêt' : 'Suivant' : multi ? 'Entrer' : last ? 'Combattre' : 'Suivant'; $('select').querySelector('h2').textContent = step === 2 ? 'Choisis l’arène' : { duel: '1 vs 1', serie: 'Série', melee: 'Mêlée à 4', equipe: cfg.eq + ' vs ' + cfg.eq, deux: 'Deux joueurs', train: 'Entraînement', net: net && 'Partie ' + net.code, multi: multi && (vise.code ? 'Salon ' + vise.code : NOMM[vise.mode]) }[cfg.mode];
@@ -66,24 +66,26 @@ function drawSelect() {
   if (second()) seg($('slots'), two() ? ['Joueur 1', 'Joueur 2'] : ['Toi', cfg.mode === 'train' ? 'Mannequin' : 'Adversaire'], slot, k => { slot = k; drawSelect(); });
   if (step === 2) { [...$('arenas').children].forEach((b, k) => b.setAttribute('aria-pressed', k === cfg.stage)); requestAnimationFrame(thumbNext); return; }
   [...ros.children].forEach((b, k) => b.setAttribute('aria-pressed', k === (i < 0 ? chars.length : i))); ros.classList.toggle('hasard', slot === 1 && !two());
-  if (!ch) { pvU = null; $('pvname').innerHTML = '<h3>Au hasard</h3>'; $('info').innerHTML = '<p id="desc">L’adversaire sera tiré au sort à chaque combat. Touche un visage pour en choisir un.</p>'; return; }
+  if (!ch) { pvU = null; $('pvstats').innerHTML = ''; $('pvname').innerHTML = '<h3>Au hasard</h3>'; $('info').innerHTML = '<p id="desc">L’adversaire sera tiré au sort à chaque combat. Touche un visage pour en choisir un.</p>'; return; }
   if (pvU && pvU.F[0].ch !== ch) pvU = null;
   const kit = ch.arme, M = kit.m;
   if (pvf.ch !== ch) { pvU = null; Object.assign(pvf, mock(ch), { rb: null, wait: 30, n: 0, suite: null }); mv = 'c0'; }
   $('pvname').innerHTML = `<h3>${ch.nom}</h3><p>${kit.nom}</p>`;
+  $('pvstats').innerHTML = Object.entries(G.stats(ch)).map(([k, v], i) => `<div style="--c:${['#ff6f62', '#ffd23f', '#5fe0c8', '#b79bff'][i]}" aria-label="${k} ${v} sur 10">${dessin(STATS[i])}<span>${k}</span><b>${v}</b><u>${Array.from({ length: 10 }, (_, q) => `<i class="${q < v ? 'on' : ''}"></i>`).join('')}</u></div>`).join('');
   $('info').innerHTML = `<p id="atout"><b>${ch.style}.</b> ${ch.atout}</p><div class="stats">${Object.entries(G.stats(ch)).map(([k, v]) => `<div>${k}<i style="--v:${v * 10}%"></i></div>`).join('')}</div>
   <div class="onglets seg">${['Combos', 'Coups chargés'].map((n, k) => `<button data-o="${k}" aria-pressed="${k === onglet}">${n}</button>`).join('')}</div><div class="volet" data-o="${onglet}">
   <div class="liste">${kit.combos.map((c, k) => `<button data-k="c${k}" aria-pressed="${mv === 'c' + k}"><b>${c.nom}</b>${notes(c.seq)}</button>`).join('')}</div>
   <div class="moves">${[['ult', 'u'], ['nS', 'n'], ['sS', 's'], ['dS', 'd']].map(([k, d]) => `<button data-k="${k}" aria-pressed="${k === mv}">${arrow(d)}<span><b>${(M[k] || ch.ult).nom}</b>${(M[k] || ch.ult).txt}</span></button>`).join('')}</div></div>`;
 }
 let onglet = 0;
+const dessin = d => `<svg viewBox="0 0 24 24">${d}</svg>`, STATS = ['<path d="M4 20L19 5M14 4h6v6M5 14l5 5"/>', '<path d="M13 2L5 14h6l-1 8 9-13h-7z"/>', '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>', '<path d="M2 12h20M6 8l-4 4 4 4M18 8l4 4-4 4"/>'];
 $('info').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; if (b.dataset.o) { onglet = +b.dataset.o; return drawSelect(); }
   const y = $('info').scrollTop; mv = b.dataset.k; drawSelect(); $('info').scrollTop = y; if (mv === 'ult') return ultDemo();
   // Un combo touché dans la liste est rejoué en entier dans l'aperçu.
   pvU = null; const c = mv[0] === 'c' && pvf.k.combos[+mv[1]]; Object.assign(pvf, { st: 'free', a: null, t: 0, wait: 2, y: 0, suite: c ? [...c.seq] : [mv] });
 };
-$('back').onclick = () => { if (step === 2) { step = 1; drawSelect(); } else if (net) quitterNet(); else show('title'); };
+$('back').onclick = () => { if (step === 2) { step = 1; drawSelect(); } else if (net) versAccueil(quitterNet); else show('title'); };
 $('go').onclick = () => { if (cfg.mode === 'multi') return entrerMulti(vise); if (net && (step === 2 || !net.hote)) return pret(); if (step === 1 && cfg.mode !== 'serie') { step = 2; drawSelect(); return; } serie = cfg.mode === 'serie' ? { n: 0, foes: chars.map((_, i) => i).filter(i => i !== cfg.ch[0]).sort(() => R() - .5) } : null; begin(); };
 // Démonstration de l'ultime dans l'aperçu : un vrai mini-combat contre un mannequin.
 let pvU = null;
@@ -113,7 +115,7 @@ function begin(en) {
   $('hud').innerHTML = w.F.map((f, i) => `<div class="pl" style="--c:${teint(f)}"><strong></strong><span></span><u></u></div>`).join('');
   const gb = document.createElement('div'); gb.className = 'geant'; gb.innerHTML = '<span></span><u></u>'; const el = [...$('hud').children]; el[(el.length >> 1) - 1].after(gb); hud.g = gb; hud.s = '';
   w.F.forEach((f, i) => { f.el = el[i]; f.el.prepend(faceTag(chars.indexOf(f.ch))); f.seen = ''; });
-  if (w.train) { tipT = 0; $('tip').textContent = ''; } else if (en?.moi < 0) $('tip').textContent = ''; else { $('tip').textContent = app.classList.contains('touch') ? R() < .5 ? 'Joystick vers le haut pour sauter' : 'Garde Attaque appuyé pour charger un gros coup' : cfg.mode === 'deux' ? 'J1 : ZQSD (WASD) + F, G, H, R · J2 : flèches + K, L, M, O' : 'Flèches ou ZQSD · Attaque J · Attraper K · Esquive L · Ultime I. Garde Attaque appuyé pour charger un gros coup.'; tipT = 330; }
+  if (w.train) { tipT = 0; $('tip').textContent = ''; } else if (en?.moi < 0) $('tip').textContent = ''; else { $('tip').textContent = app.classList.contains('touch') ? R() < .5 ? 'Garde Esquive appuyé pour attraper' : 'Garde Attaque appuyé pour charger un gros coup' : cfg.mode === 'deux' ? 'J1 : ZQSD (WASD) + F, G, H, R · J2 : flèches + K, L, M, O' : 'Flèches ou ZQSD · Attaque J · Attraper K · Esquive L · Ultime I. Garde Attaque appuyé pour charger un gros coup.'; tipT = 330; }
 }
 const offY = () => (vh > vw ? ins.t * .5 : 0) * dpr;
 // Écriture d'un combo sous forme de touches
@@ -265,12 +267,12 @@ function title(c) {
   c.setTransform(1, 0, 0, 1, 0, 0); G.braises(c, vw, vh, calm ? 0 : G.now, dpr);
 }
 function preview() {
-  const c = $('pv'), d = fit(c), x = c.getContext('2d'), W = c.width, H = c.height, z = Math.min(H / 235, W / 250); if (W < 9) return;
+  const c = $('pv'), d = fit(c), x = c.getContext('2d'), W = c.width, H = c.height, bas = $('pvstats').offsetHeight * d, h = H - bas, z = Math.min(h / 235, W / 250); if (W < 9) return;
   x.setTransform(1, 0, 0, 1, 0, 0); G.backdrop(x, stages[cfg.stage], { x: 0, y: -100, z: 1 }, W, H, G.now);
   if (!chars[cfg.ch[slot]]) { x.fillStyle = '#fff6e3'; x.strokeStyle = G.INK; x.lineWidth = 14 * d; x.lineJoin = 'round'; x.textAlign = 'center'; x.font = `400 ${H * .5}px "Bowlby One",Impact,sans-serif`; x.strokeText('?', W / 2, H * .88); x.fillText('?', W / 2, H * .88); return; }
-  x.setTransform(z, 0, 0, z, W * .47, H * .9); x.fillStyle = 'rgba(28,20,48,.3)'; x.beginPath(); x.ellipse(0, 3, 44, 7, 0, 0, 7); x.fill();
+  x.setTransform(z, 0, 0, z, W * .47, bas ? h - 9 * d : H * .9); x.fillStyle = 'rgba(28,20,48,.3)'; x.beginPath(); x.ellipse(0, 3, 44, 7, 0, 0, 7); x.fill();
   if (pvU) {
-    const u = pvU, i = G.noInput(); u.n++; i.ult = u.n > 12 && u.n < 16 ? 1 : 0; G.step(u, [i, G.noInput()]); u.ev.length = 0; const k = Math.min(H / 640, W / 760); x.save(); G.ultTint(x, u, W, H); x.setTransform(k, 0, 0, k, W * .46, H * .86); G.platforms(x, u); G.ultBack(x, u); for (const f of u.F) if (f.st !== 'ko') G.fighter(x, f); G.ultFront(x, u); x.restore(); x.setTransform(1, 0, 0, 1, 0, 0); G.cutin(x, u, W, H, d);
+    const u = pvU, i = G.noInput(); u.n++; i.ult = u.n > 12 && u.n < 16 ? 1 : 0; G.step(u, [i, G.noInput()]); u.ev.length = 0; const k = Math.min(h / 640, W / 760); x.save(); G.ultTint(x, u, W, H); x.setTransform(k, 0, 0, k, W * .46, h * .86); G.platforms(x, u); G.ultBack(x, u); for (const f of u.F) if (f.st !== 'ko') G.fighter(x, f); G.ultFront(x, u); x.restore(); x.setTransform(1, 0, 0, 1, 0, 0); G.cutin(x, u, W, H, d);
     if (u.n > 40 && !u.U && !u.cine && ++u.fin2 > 40) pvU = null; else u.fin2 ||= 1; return;
   }
   // Après la suite demandée, l'aperçu enchaîne les combos du combattant.
@@ -285,42 +287,55 @@ function preview() {
 let voyage = 0, arrivee = 0;
 function etoile(x, X, Y, r, a) { x.beginPath(); for (let i = 0; i < 28; i++) { const q = a + i * Math.PI / 14, z = r * (i % 2 ? .62 : 1); x.lineTo(X + Math.cos(q) * z, Y + Math.sin(q) * z); } x.closePath(); }
 function versAccueil(quitter) {
-  if (voyage) return; if (screen !== 'fight' && screen !== 'salon') return quitter();
-  if (calm) { quitter(); return; }
-  const ch = (w && moi()?.ch) || chars[cfg.ch[0]], c = document.createElement('canvas'), x = c.getContext('2d'), f = mock(ch, { st: 'stun', stun: 30, gr: null }), t0 = performance.now(); let mi = 0;
+  if (voyage) return; if (screen === 'title' || screen === 'select' && !net && !grp && !ended) return quitter();
+  const ch = (w && moi()?.ch) || chars[cfg.ch[0]], c = document.createElement('canvas'), x = c.getContext('2d'), f = mock(ch, { st: 'stun', stun: 30, gr: null }); let mi = 0;
   c.id = 'voyage'; app.append(c); modal(''); G.resetPad(); G.fighting = false; paused = 1; voyage = 1; G.sfx('ko');
+  // Le temps avance d'au plus 45 ms par image : sur un appareil lent, l'animation se joue en entier au lieu de sauter.
+  let t = 0, av = performance.now();
   const image = () => {
-    const t = (performance.now() - t0) / 1000, d = fit(c, c, 1.5), W = c.width, H = c.height, D = Math.hypot(W, H), X = W * .5, Y = H * .5;
+    const n = performance.now(); t += Math.min(.045, (n - av) / 1000); av = n; const d = fit(c, c, lent > 5 || cap < 1.5 ? 1 : 1.5), W = c.width, H = c.height, D = Math.hypot(W, H), X = W * .5, Y = H * .5;
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
     if (t < .62) {
       const u = Math.min(1, t / .5), e = u * u * u; // l'étoile grandit derrière lui
-      for (const [q, cl] of [[1.16, G.INK], [1, ch.col], [.72, ch.fx], [.4, '#fff6e3']]) { x.fillStyle = cl; etoile(x, X, Y, D * 1.05 * e * q * (cl === ch.col ? 1 : q > 1 ? 1 : .8), t * 1.6); x.fill(); }
-      const v = Math.min(1, t / .55), k = H / 420 * (.5 + 3.4 * v * v), px = W * (.12 + .38 * v), py = H * (1.05 - .55 * Math.sin(v * Math.PI / 2));
-      x.save(); x.translate(px, py); x.rotate(v * Math.PI * 4); x.scale(k, k); x.translate(0, 46); G.fighter(x, f, { snap: 1, s: 1 / ch.taille }); x.restore();
+      for (const [q, cl] of [[1.16, G.INK], [1, ch.col], [.72, ch.fx], [.4, '#fff6e3']]) { x.fillStyle = cl; etoile(x, X, Y, D * 1.05 * e * q * (cl === ch.col ? 1 : q > 1 ? 1 : .8), calm ? 0 : t * 1.6); x.fill(); }
+      const v = Math.min(1, t / .55), k = H / 420 * (calm ? 2.2 : .5 + 3.4 * v * v), px = W * (calm ? .5 : .12 + .38 * v), py = H * (calm ? .5 : 1.05 - .55 * Math.sin(v * Math.PI / 2));
+      x.save(); x.translate(px, py); if (calm) x.globalAlpha = v; else x.rotate(v * Math.PI * 4); x.scale(k, k); x.translate(0, 46); G.fighter(x, f, { snap: 1, s: 1 / ch.taille }); x.restore();
     } else {
       if (!mi) { mi = 1; quitter(); paused = 0; arrivee = G.now; app.classList.add('arrive'); G.sfx('go'); }
       const u = Math.min(1, (t - .62) / .5), r = D * .95 * u * u; x.fillStyle = ch.col; x.fillRect(0, 0, W, H);
-      x.fillStyle = G.INK; etoile(x, X, Y, r * 1.12 + 6 * d * u, 1 + t); x.fill(); x.globalCompositeOperation = 'destination-out'; etoile(x, X, Y, r, 1 + t); x.fill(); x.globalCompositeOperation = 'source-over';
+      x.fillStyle = G.INK; etoile(x, X, Y, r * 1.12 + 6 * d * u, calm ? 1 : 1 + t); x.fill(); x.globalCompositeOperation = 'destination-out'; etoile(x, X, Y, r, calm ? 1 : 1 + t); x.fill(); x.globalCompositeOperation = 'source-over';
       if (u >= 1) { c.remove(); voyage = 0; setTimeout(() => app.classList.remove('arrive'), 700); return; }
     }
-    requestAnimationFrame(image);
+    requestAnimationFrame(tour);
   };
-  image();
+  // Un incident de dessin ne doit jamais empêcher de sortir.
+  const tour = () => { try { image(); } catch { c.remove(); voyage = 0; paused = 0; if (!mi) { mi = 1; quitter(); } } };
+  tour();
 }
 // Chute avec rebond de l'affiche, chacun son tour. Renvoie la hauteur restante, de 1 à 0.
-const chute = i => { const t = (G.now - arrivee) / 60 - .12 - i * .07; if (!arrivee || t > 1) return 0; if (t < 0) return 1; return t < .36 ? 1 - (t / .36) ** 2 : t < .62 ? .09 * (1 - ((t - .49) / .13) ** 2) : 0; };
+const chute = i => { if (calm) return 0; const t = (G.now - arrivee) / 60 - .12 - i * .07; if (!arrivee || t > 1) return 0; if (t < 0) return 1; return t < .36 ? 1 - (t / .36) ** 2 : t < .62 ? .09 * (1 - ((t - .49) / .13) ** 2) : 0; };
 
 // --- Pause, aide, résultat
 const sndBtns = () => `<button data-a="mus">Musique : ${cfg.snd.m ? 'oui' : 'non'}</button><button data-a="snd">Sons : ${cfg.snd.s ? 'oui' : 'non'}</button>`;
 function pause() { if (voyage || !w || screen !== 'fight' || ended || app.classList.contains('modal')) return; if (net || grp && !grp.o.seul) { G.resetPad(); G.fighting = false; modal(`<h2>Partie en ligne</h2><p>Le combat continue pendant ce temps.</p><div class="acts"><button class="main" data-a="play">Reprendre</button><button data-a="help">Commandes</button>${sndBtns()}${grp?.S?.spect ? '<button data-a="mtableau">Retour au tableau</button>' : ''}<button data-a="netquit">Quitter ${grp && G.MODES[grp.L.mode].tours > 1 ? 'le tournoi' : 'la partie'}</button></div>`); return; } paused = 1; G.resetPad(); G.fighting = false; modal(`<h2>Pause</h2><div class="acts"><button class="main" data-a="play">Reprendre</button><button data-a="help">Commandes</button>${w.train ? '<button data-a="zero">Remettre les dégâts à zéro</button>' : ''}${grp ? '' : '<button data-a="again">Recommencer</button>'}${sndBtns()}${grp?.S?.spect ? '<button data-a="mtableau">Retour au tableau</button>' : ''}<button data-a="${grp ? 'netquit' : 'quit'}">${grp?.L?.T.length && G.MODES[grp.L.mode].tours > 1 ? 'Quitter le tournoi' : 'Quitter le combat'}</button></div>`); }
+const CREDIT = '<p class="credit">Musique jouée avec les instruments FluidR3 (CC BY 3.0).</p>', SVGB = b => $('btns').querySelector(`[data-b=${b}] svg`).outerHTML;
+// Sur téléphone, l'aide tient en trois onglets courts plutôt qu'en une longue page.
+function aideDoigt(ch, o = 0) {
+  const carte = (i, c, n, d, e) => `<div><i style="--c:${c}${e ? ';--e:#fff' : ''}">${i}</i><span><b>${n}</b>${d}</span></div>`;
+  modal(`<header><h2>Commandes</h2><div class="seg" id="onglet"></div></header>${[
+    `<div class="cartes">${carte('', 'var(--sun)', 'Joystick', 'Bouge et dirige tes coups') + carte(SVGB('jump'), 'var(--sun)', 'Saut', 'Encore en l’air pour ressauter') + carte(SVGB('light'), 'var(--coral)', 'Attaque', 'Répète pour enchaîner, garde appuyé pour un gros coup', 1) + carte(SVGB('dodge'), '#8fe3d4', 'Esquive', 'Sans bouger, juste avant un coup : parade') + carte(SVGB('dodge'), '#8fe3d4', 'Attraper', 'Garde Esquive appuyé, puis une direction') + carte(SVGB('ult'), '#e8447f', 'Ultime', 'Apparaît quand la jauge est pleine', 1)}</div>`,
+    `<div class="liste">${ch.arme.combos.map(c => `<div><b>${c.nom}</b>${notes(c.seq)}</div>`).join('')}</div>`,
+    `<ul><li>${fleche('d')} Attaque puis Attaque envoie en l’air. Saute et continue.</li><li>Un combo nommé ajoute des dégâts et remplit la jauge.</li><li>Attrapé ? Appuie vite sur n’importe quoi pour te libérer.</li><li>Pour revenir sur l’île : sauts, puis ${fleche('u')} Attaque.</li><li>Les coups chargés cassent le sol. Celui qui casse la dernière dalle réveille le géant.</li></ul>${CREDIT}`][o]}<div class="acts"><button class="main" data-a="close">Compris</button>${w && screen === 'fight' ? '' : sndBtns()}</div>`);
+  $('card').classList.add('aide'); seg($('onglet'), ['Boutons', 'Combos', 'Astuces'], o, k => aideDoigt(ch, k));
+}
 function help() {
   const t = app.classList.contains('touch'), row = (a, b) => `<tr><th>${a}</th><td>${b}</td></tr>`, k = s => s.split(' ').map(q => `<kbd>${q}</kbd>`).join(' ');
   const ch = chars[cfg.ch[0]];
-  modal(`<h2>Commandes</h2><table>${t ? row('Bouger', 'Pouce gauche, n’importe où sur la zone') + row('Sauter', 'Pousse le joystick vers le haut, et encore pour ressauter') + row('Attaque', 'Répète pour enchaîner. La direction change le coup') + row('Coup chargé', 'Garde Attaque appuyé, puis relâche') + row('Attraper', 'Puis une direction pour projeter') + row('Esquive', 'Juste avant un coup, sans bouger : parade') + row('Ultime', 'Le bouton apparaît quand la jauge est pleine') :
-    row('Bouger', k('Z Q S D') + ' (WASD) ou flèches') + row('Sauter', k('Espace') + ' ou haut') + row('Attaque', k('J') + ' ou ' + k('X') + ', à répéter pour enchaîner') + row('Coup chargé', 'Garder Attaque appuyé') + row('Attraper', k('K') + ' ou ' + k('C') + ', puis une direction pour projeter') + row('Esquive', k('L') + ' ou ' + k('Maj') + '. Juste avant un coup, sans bouger : parade') + row('Ultime', k('I') + ' ou ' + k('B') + ', jauge pleine') + row('Pause', k('Échap')) + row('À deux, même clavier', 'J1 : ' + k('Z Q S D') + ' ' + k('F G H R') + '<br>J2 : flèches ' + k('K L M O') + ' ou pavé ' + k('1 2 3 0')) + row('Manette', 'A saut, X attaque, B ou LB attraper, gâchettes droites esquive, Y ou LT ultime')}</table>
+  if (t) return aideDoigt(ch);
+  modal(`<h2>Commandes</h2><table>${row('Bouger', k('Z Q S D') + ' (WASD) ou flèches') + row('Sauter', k('Espace') + ' ou haut') + row('Attaque', k('J') + ' ou ' + k('X') + ', à répéter pour enchaîner') + row('Coup chargé', 'Garder Attaque appuyé') + row('Attraper', k('K') + ' ou ' + k('C') + ', puis une direction pour projeter') + row('Esquive', k('L') + ' ou ' + k('Maj') + '. Sans bouger, juste avant un coup : parade') + row('Ultime', k('I') + ' ou ' + k('B') + ', jauge pleine') + row('Pause', k('Échap')) + row('À deux, même clavier', 'J1 : ' + k('Z Q S D') + ' ' + k('F G H R') + '<br>J2 : flèches ' + k('K L M O') + ' ou pavé ' + k('1 2 3 0')) + row('Manette', 'A saut, X attaque, B ou LB attraper, gâchettes droites esquive, Y ou LT ultime')}</table>
   <h3>Les combos de ${ch.nom}</h3><table>${ch.arme.combos.map(c => row(c.nom, notes(c.seq))).join('')}</table>
   <h3>Bon à savoir</h3><ul><li>Au sol : Attaque, → Attaque et ↓ Attaque sont trois suites différentes. Tant que tes coups touchent, tu passes de l’une à l’autre.</li><li>↓ Attaque puis Attaque envoie l’adversaire en l’air. Saute et continue.</li><li>Réussir un combo nommé ajoute des dégâts et remplit la jauge d’ultime.</li><li>Une prise passe à travers la parade. Si on t’attrape, appuie vite sur n’importe quoi pour te libérer.</li><li>Pour revenir sur l’île : sauts, puis ↑ Attaque. On peut aussi rebondir sur les parois.</li><li>En l’air, garde ↓ Attaque appuyé pour piquer vers le sol.</li><li>Plus un combattant a de dégâts, plus il vole loin.</li></ul>
-  <h3>Casse l’arène</h3><ul><li>Les coups chargés, les piqués et les corps qui s’écrasent fissurent les dalles. Une dalle cassée repousse au bout de 10 secondes.</li><li>Celui qui casse la dernière dalle de la jauge réveille le géant, qui n’attaque que ses adversaires.</li></ul><div class="acts"><button class="main" data-a="close">Compris</button>${w && screen === 'fight' ? '' : sndBtns()}</div>`);
+  <h3>Casse l’arène</h3><ul><li>Les coups chargés, les piqués et les corps qui s’écrasent fissurent les dalles. Une dalle cassée repousse au bout de 10 secondes.</li><li>Celui qui casse la dernière dalle de la jauge réveille le géant, qui n’attaque que ses adversaires.</li></ul>${CREDIT}<div class="acts"><button class="main" data-a="close">Compris</button>${w && screen === 'fight' ? '' : sndBtns()}</div>`);
 }
 let podium = null;
 function result() {
@@ -342,7 +357,7 @@ $('card').onclick = e => {
   else { const k = a === 'mus' ? 'm' : 's'; cfg.snd[k] ^= 1; G.sound(cfg.snd); save(); e.target.textContent = `${k === 'm' ? 'Musique' : 'Sons'} : ${cfg.snd[k] ? 'oui' : 'non'}`; }
 };
 $('bpause').onclick = pause;
-addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat && !voyage) { if (app.classList.contains('modal')) { if (!ended) $('card').querySelector('[data-a=play],[data-a=close]')?.click(); } else if (screen === 'fight') pause(); else if (screen === 'salon') versAccueil(quitterNet); else if (net) quitterNet(); else show('title'); } });
+addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat && !voyage) { if (app.classList.contains('modal')) { if (!ended) $('card').querySelector('[data-a=play],[data-a=close]')?.click(); } else if (screen === 'fight') pause(); else if (screen === 'salon') versAccueil(quitterNet); else if (net) versAccueil(quitterNet); else show('title'); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !net && (!grp || grp.o.seul)) pause(); });
 
 // --- Partie privée en ligne

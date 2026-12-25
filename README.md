@@ -9,7 +9,7 @@ Jeu de combat de plateformes dans le navigateur, inspiré du principe de Brawlha
 - **Dix-huit combattants**, chacun avec son arme, sa panoplie de coups, cinq combos nommés, un atout et une attaque ultime.
 - **Des enchaînements et des prises** : trois suites au sol, d'autres en l'air, des coups à charger, une parade et un attraper qui projette dans quatre directions.
 - **Neuf grandes arènes en relief**, avec buttes, terrasses, îlots et plateformes mobiles : dragon, baleine, titan, abysses, lanternes, orbite, cimes enneigées, far west et cité futuriste.
-- **Une musique synthétisée** qui s'accélère en combat, avec un ton par arène.
+- **Une musique d'orchestre** originale : un thème d'accueil et trois thèmes de combat, qui montent d'un ton quand le géant se réveille.
 - **Des arènes qui se cassent.** Chaque dalle cassée remplit une jauge. Le joueur qui la termine réveille le géant du décor, qui attaque ses adversaires.
 - **Un accueil simple** : En ligne, Tournoi, Affronter un ami, et Entraînement (seul avec un mannequin, ou contre des bots en 1 vs 1, 2 vs 2 et 3 vs 3).
 - **Cinq niveaux de bots** : facile, normal, difficile, extrême et hardcore. Aucun ne triche sur les dégâts ou la vitesse.
@@ -47,7 +47,7 @@ Pour essayer la version Cloudflare : `npx wrangler dev`.
 | Esquive, parade | L ou Maj | RB ou RT |
 | Ultime | I ou B | Y ou LT |
 
-Au doigt : le joystick bouge et saute, avec trois boutons, Attaque, Esquive et Attraper. Celui de l'ultime n'apparaît que quand la jauge est pleine.
+Au doigt : le joystick, et trois boutons, Attaque, Esquive et Saut. Garder Esquive appuyé attrape. Celui de l'ultime n'apparaît que quand la jauge est pleine.
 
 ## Comment marche le jeu en ligne
 
@@ -75,3 +75,7 @@ Le bouton « Plein écran » agit sur ordinateur, Android et iPad. L'iPhone ne l
 | `public/js/draw.js`, `public/js/ult.js`, `public/js/stages.js` | Dessin des personnages, des ultimes et des décors |
 | `public/js/input.js`, `public/js/audio.js` | Commandes et sons |
 | `public/js/main.js` | Écrans, caméra, effets et boucle de jeu |
+
+## La musique
+
+Les quatre morceaux de `public/musique` sont composés et mixés par `outils/musique.py`. Les instruments viennent de la banque de sons [FluidR3 GM](https://github.com/gleitz/midi-js-soundfonts) de Frank Wen, sous licence [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).

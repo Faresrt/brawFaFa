@@ -22,6 +22,8 @@ function gp(g) {
 const merge = (...a) => a.reduce((r, i) => ({ x: r.x || i.x, y: r.y || i.y, jump: r.jump || i.jump, light: r.light || i.light, grab: r.grab || i.grab, dodge: r.dodge || i.dodge, ult: r.ult || i.ult }), G.noInput());
 // n = nombre de joueurs humains
 G.read = n => {
+  // Au doigt, garder Esquive appuyé attrape : l'esquive part d'abord, puis la prise.
+  garde = pad.dodge ? garde + 1 : 0; pad.grab = garde > 15 && garde < 48 && garde % 6 < 3 ? 1 : 0;
   const g = pads();
   if (n < 2) return [merge(keys(MAPS.solo), pad, ...g.map(gp))];
   const a = g.length > 1 ? gp(g[0]) : G.noInput(), b = g.length > 1 ? gp(g[1]) : g[0] ? gp(g[0]) : G.noInput();
@@ -30,7 +32,7 @@ G.read = n => {
 G.padStart = () => pads().some(g => g.buttons[9]?.pressed);
 
 const app = document.getElementById('app'), st = document.getElementById('stick'), bt = document.getElementById('btns'), P = document.getElementById('pad');
-let haut = 0, sid = null, ox = 0, oy = 0; const ptr = new Map(), els = [...bt.children];
+let garde = 0, sid = null, ox = 0, oy = 0; const ptr = new Map(), els = [...bt.children];
 const setTouch = () => app.classList.add('touch');
 if (matchMedia('(pointer: coarse)').matches) setTouch();
 addEventListener('pointerdown', e => { if (e.pointerType === 'touch') setTouch(); }, true);
@@ -40,10 +42,8 @@ function stick(e) {
   if (d > R) { x *= R / d; y *= R / d; }
   st.style.setProperty('--kx', x + 'px'); st.style.setProperty('--ky', y + 'px');
   x /= R; y /= R; pad.x = Math.abs(x) < .28 ? 0 : Math.max(-1, Math.min(1, x * 1.25)); pad.y = Math.abs(y) < .42 ? 0 : y;
-  // Sauter : pousser le joystick vers le haut. Pour ressauter en l'air, on redescend un peu puis on remonte.
-  if (!haut && y < -.6) haut = 1; else if (haut && y > -.38) haut = 0; pad.jump = haut;
 }
-function release() { sid = null; haut = 0; pad.x = pad.y = pad.jump = 0; app.dataset.held = 0; for (const v of ['--sx', '--sy', '--kx', '--ky']) st.style.removeProperty(v); }
+function release() { sid = null; pad.x = pad.y = 0; app.dataset.held = 0; for (const v of ['--sx', '--sy', '--kx', '--ky']) st.style.removeProperty(v); }
 function press() {
   for (const b of els) { const v = [...ptr.values()].includes(b) ? 1 : 0; if (v && !pad[b.dataset.b]) try { navigator.vibrate?.(8); } catch {} pad[b.dataset.b] = v; b.classList.toggle('on', !!v); }
 }
